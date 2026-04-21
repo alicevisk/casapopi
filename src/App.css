@@ -1,0 +1,145 @@
+@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap');
+
+* { 
+  box-sizing: border-box; 
+  margin: 0; 
+  padding: 0; 
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-height: 100dvh;
+  background-color: #fdf6f9;
+}
+
+/* Wrapper principale */
+.cp-wrap { 
+  font-family: 'Nunito', sans-serif;
+  /* FIX: width 100% su mobile, max-width solo su schermi grandi */
+  width: 100%;
+  max-width: 500px; 
+  margin: 0 auto; 
+  padding-bottom: 36px; 
+  min-height: 100dvh; /* dvh invece di vh: evita il salto della barra del browser su mobile */
+  transition: background 0.4s ease; 
+  background: #fdf6f9; 
+}
+
+/* Barra superiore */
+.cp-topbar { 
+  display: flex; 
+  justify-content: flex-end; 
+  padding: 16px 20px 0; 
+}
+
+.cp-exit { 
+  background: rgba(255,255,255,0.8); 
+  border: none; 
+  cursor: pointer; 
+  font-family: 'Nunito', sans-serif; 
+  font-size: 13px; 
+  color: #9a6a80; 
+  padding: 5px 16px; 
+  border-radius: 20px; 
+  font-weight: 600; 
+}
+
+/* Sezione Hero */
+.cp-hero { 
+  text-align: center; 
+  padding: 24px 20px 26px; 
+}
+
+.cp-house { 
+  width: 66px; 
+  height: 66px; 
+  border-radius: 50%; 
+  background: #fde2e4; 
+  display: flex; 
+  align-items: center; 
+  justify-content: center; 
+  margin: 0 auto 14px; 
+  transition: background 0.4s; 
+}
+
+.cp-title { 
+  font-size: 27px; 
+  font-weight: 800; 
+  color: #6b3a52; 
+  margin: 0 0 5px; 
+  letter-spacing: -0.5px; 
+}
+
+.cp-sub { 
+  font-size: 14px; 
+  color: #b08898; 
+  font-weight: 500; 
+}
+
+/* Griglia delle Card */
+.cp-grid { 
+  display: grid; 
+  grid-template-columns: 1fr 1fr; 
+  gap: 13px; 
+  padding: 0 16px; 
+}
+
+/* Stile comune delle Card */
+.cp-card { 
+  border: none; 
+  border-radius: 26px; 
+  padding: 26px 10px 20px; 
+  cursor: pointer; 
+  display: flex; 
+  flex-direction: column; 
+  align-items: center; 
+  gap: 11px; 
+  font-family: 'Nunito', sans-serif; 
+  transition: transform 0.13s, box-shadow 0.2s; 
+  position: relative; 
+  overflow: hidden;
+  /* FIX: evita che le card escano dalla griglia su schermi stretti */
+  min-width: 0;
+}
+
+.cp-card:active { 
+  transform: scale(0.96); 
+}
+
+.cp-card.active { 
+  box-shadow: 0 0 0 3px rgba(0,0,0,0.10); 
+}
+
+.cp-card::after { 
+  content: ''; 
+  position: absolute; 
+  bottom: -20px; 
+  right: -16px; 
+  width: 65px; 
+  height: 65px; 
+  border-radius: 50%; 
+  background: rgba(255,255,255,0.22); 
+}
+
+.cp-label { 
+  font-size: 14px; 
+  font-weight: 800; 
+  letter-spacing: 0.1px; 
+  position: relative;
+  z-index: 1;
+}
+
+/* Colori per categoria */
+.c-liste    { background: #fde2e4; } .c-liste    .cp-label { color: #7a3045; }
+.c-ricette  { background: #fff1e6; } .c-ricette  .cp-label { color: #7a4a20; }
+.c-valigia  { background: #bee1e6; } .c-valigia  .cp-label { color: #1a5a6a; }
+.c-casa     { background: #e2ece9; } .c-casa     .cp-label { color: #2a5a48; }
+.c-note     { background: #dfe7fd; } .c-note     .cp-label { color: #2a3a7a; }
+.c-sorpresa { background: #fad2e1; } .c-sorpresa .cp-label { color: #7a2a55; }
+
+.cp-card svg {
+  position: relative;
+  z-index: 1;
+}
