@@ -9,25 +9,6 @@ const C_ACCENTO      = '#f4a0b0'
 const C_TESTO        = '#6b3a52'
 // ─────────────────────────────────────────────────────────────────
 
-// Mappa email → nome personalizzato
-const NOMI = {
-  'alice@casapopi.it': 'Pop',
-  'cori@casapopi.it':  'Popi',
-}
-
-const nomeUtente = (email) => NOMI[email] || email
-
-// Salva su Firestore chi ha modificato la spesa e quando
-const salvaModifica = async () => {
-  const utente = auth.currentUser
-  if (!utente) return
-  await setDoc(doc(db, 'spesa_meta', 'ultima_modifica'), {
-    email: utente.email,
-    nome: nomeUtente(utente.email),
-    timestamp: Date.now(),
-  })
-}
-
 function Spesa() {
   const [elementi, setElementi] = useState([])
   const [nuovoElemento, setNuovoElemento] = useState('')
@@ -51,13 +32,11 @@ function Spesa() {
     if (esistente) {
       if (esistente.fatto) {
         await updateDoc(doc(db, 'lista', esistente.id), { fatto: false })
-        await salvaModifica()
       }
       setFlashId(esistente.id)
       setTimeout(() => setFlashId(null), 1200)
     } else {
       await addDoc(collection(db, 'lista'), { testo, fatto: false })
-      await salvaModifica()
     }
 
     setNuovoElemento('')
@@ -65,16 +44,16 @@ function Spesa() {
 
   const toggleFatto = async (id, fattoAttuale) => {
     await updateDoc(doc(db, 'lista', id), { fatto: !fattoAttuale })
-    await salvaModifica()
   }
 
   const elimina = async (id) => {
     await deleteDoc(doc(db, 'lista', id))
-    await salvaModifica()
   }
 
   const ordinati = [
-    ...elementi.filter(el => !el.fatto),
+    ...elementi.filter(el => !el.fatto).sort((a,b) => 
+      a.testo.toLowerCase().localeCompare(b.testo.toLowerCase(), 'it')
+  ),
     ...elementi.filter(el => el.fatto),
   ]
 
