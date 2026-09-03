@@ -1,376 +1,230 @@
-import { useState, useEffect } from 'react'
+import { useEffect, useState } from 'react'
+import { addDoc, collection, collectionGroup, deleteDoc, doc, onSnapshot, updateDoc } from 'firebase/firestore'
 import { db } from './firebase'
-import { collection, addDoc, onSnapshot, deleteDoc, doc, updateDoc } from 'firebase/firestore'
+import ConfermaCancella from './ConfermaCancella'
+import { ordinaPerTitolo } from './utils/liste'
 
-// ─── COLORI ───────────────────────────────────────────────────────
-const C_SFONDO_INPUT  = '#fff1e6'
-const C_BORDO         = 'rgba(209,136,72,0.25)'
-const C_ACCENTO       = '#d18848'
-const C_ACCENTO_SCURO = '#a8612a'
-const C_TESTO         = '#5a3010'
-const C_TESTO_LIGHT   = '#a07848'
-// ─────────────────────────────────────────────────────────────────
-
-const IconaPentola = () => (
-  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke={C_ACCENTO} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M20 12v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8" fill={C_ACCENTO} opacity="0.1" />
-    <path d="M20 12v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8" />
-    <path d="M2 12h20" strokeWidth="1.5" />
-    <path d="m4 8 16-4" />
-    <path d="m8.86 6.78-.45-1.81a2 2 0 0 1 1.45-2.43l1.94-.48a2 2 0 0 1 2.43 1.46l.45 1.8" />
-  </svg>
-)
-
-const stileInput = {
-  padding: '10px 12px', fontSize: 14, borderRadius: 10,
-  border: `1px solid ${C_BORDO}`, fontFamily: 'Nunito',
-  outline: 'none', width: '100%', background: '#fff',
-  color: C_TESTO, boxSizing: 'border-box',
+const tema = {
+  '--section-soft': '#fff1e6',
+  '--section-pale': '#fff9f4',
+  '--section-border': 'rgba(209,136,72,.28)',
+  '--section-accent': '#d18848',
+  '--section-ink': '#5a3010',
+  '--section-muted': '#a07848',
 }
 
-// ─── MODAL FORM ───────────────────────────────────────────────────
-function ModalRicetta({ ricettaIniziale = null, onSalva, onChiudi }) {
-  const [titolo, setTitolo]   = useState(ricettaIniziale?.titolo || '')
-  const [link, setLink]       = useState(ricettaIniziale?.link || '')
-  const [nota, setNota]       = useState(ricettaIniziale?.nota || '')
+const categoriaEffettiva = (ricetta) => Object.hasOwn(ricetta, 'categoriaId')
+  ? ricetta.categoriaId
+  : ricetta.categoriaPercorsoId
 
-  const isValido = titolo.trim().length > 0
+const linkNavigabile = (link) => link?.startsWith('www.') ? `https://${link}` : link
 
-  return (
-    <div style={{
-      position: 'fixed', inset: 0, zIndex: 100,
-      background: 'rgba(90,48,16,0.25)', backdropFilter: 'blur(2px)',
-      display: 'flex', alignItems: 'flex-end', justifyContent: 'center',
-    }}
-      onClick={onChiudi}
-    >
-      <div
-        onClick={e => e.stopPropagation()}
-        style={{
-          width: '100%', maxWidth: 520,
-          background: '#fff', borderRadius: '20px 20px 0 0',
-          padding: '20px 18px 32px',
-          boxShadow: '0 -8px 32px rgba(0,0,0,0.12)',
-          display: 'flex', flexDirection: 'column', gap: 10,
-        }}
-      >
-        {/* Handle */}
-        <div style={{ width: 36, height: 4, borderRadius: 2, background: C_BORDO, margin: '0 auto 8px' }} />
+function ModalRicetta({ categorie, ricetta, onSalva, onChiudi }) {
+  const [titolo, setTitolo] = useState(ricetta?.titolo || '')
+  const [nota, setNota] = useState(ricetta?.nota || '')
+  const [link, setLink] = useState(ricetta?.link || '')
+  const [categoriaId, setCategoriaId] = useState(ricetta ? (categoriaEffettiva(ricetta) || '') : (categorie[0]?.id || ''))
+  const [questaSettimana, setQuestaSettimana] = useState(Boolean(ricetta?.questaSettimana))
 
-        <div style={{ fontSize: 16, fontWeight: 800, color: C_TESTO, marginBottom: 4 }}>
-          {ricettaIniziale ? 'Modifica ricetta' : 'Nuova idea 🍽️'}
-        </div>
-
-        <input
-          autoFocus
-          placeholder="Titolo ricetta *"
-          value={titolo}
-          onChange={e => setTitolo(e.target.value)}
-          style={stileInput}
-        />
-        <input
-          placeholder="Link (opzionale)"
-          value={link}
-          onChange={e => setLink(e.target.value)}
-          style={stileInput}
-        />
-        <textarea
-          placeholder="Note (opzionale)"
-          value={nota}
-          onChange={e => setNota(e.target.value)}
-          style={{ ...stileInput, height: 72, resize: 'none' }}
-        />
-
-        <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
-          <button
-            onClick={() => isValido && onSalva({ titolo: titolo.trim(), link: link.trim(), nota: nota.trim() })}
-            style={{
-              flex: 2, padding: 12, borderRadius: 12, border: 'none',
-              background: isValido ? C_ACCENTO : '#ddd',
-              color: 'white', fontFamily: 'Nunito', fontWeight: 700,
-              fontSize: 15, cursor: isValido ? 'pointer' : 'default',
-              transition: 'background 0.2s',
-            }}
-          >
-            {ricettaIniziale ? 'Salva modifiche' : 'Aggiungi'}
-          </button>
-          <button
-            onClick={onChiudi}
-            style={{
-              flex: 1, padding: 12, borderRadius: 12,
-              border: `1px solid ${C_BORDO}`, background: '#fff',
-              color: C_ACCENTO_SCURO, fontFamily: 'Nunito', fontWeight: 700,
-              fontSize: 15, cursor: 'pointer',
-            }}
-          >Annulla</button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-// ─── SCHERMATA RICETTE ────────────────────────────────────────────
-function SchermatRicette({ categoria, onIndietro }) {
-  const [ricette, setRicette]           = useState([])
-  const [idEspanso, setIdEspanso]       = useState(null)
-  const [modalAperto, setModalAperto]   = useState(false)
-  const [ricettaEdit, setRicettaEdit]   = useState(null) // null = nuova, obj = modifica
-
-  useEffect(() => {
-    const unsub = onSnapshot(
-      collection(db, 'categorie-ricette', categoria.id, 'ricette'),
-      snap => setRicette(snap.docs.map(d => ({ id: d.id, ...d.data() })))
-    )
-    return () => unsub()
-  }, [categoria.id])
-
-  const apriNuova = () => { setRicettaEdit(null); setModalAperto(true) }
-  const apriModifica = (r) => { setRicettaEdit(r); setModalAperto(true) }
-  const chiudiModal = () => setModalAperto(false)
-
-  const salvaRicetta = async ({ titolo, link, nota }) => {
-    const isLink = link.startsWith('http') || link.startsWith('www')
-    if (ricettaEdit) {
-      await updateDoc(
-        doc(db, 'categorie-ricette', categoria.id, 'ricette', ricettaEdit.id),
-        { titolo, link, nota, isLink }
-      )
-    } else {
-      await addDoc(collection(db, 'categorie-ricette', categoria.id, 'ricette'), {
-        titolo, link, nota, isLink,
-        creatoIl: new Date().toLocaleDateString('it-IT'),
-      })
-    }
-    chiudiModal()
-  }
-
-  const eliminaRicetta = async (id) => {
-    if (window.confirm('Eliminare questa ricetta?'))
-      await deleteDoc(doc(db, 'categorie-ricette', categoria.id, 'ricette', id))
-  }
-
-  return (
-    <div style={{ padding: '0 10px', background: '#fff', minHeight: '100vh', fontFamily: 'Nunito' }}>
-      <div style={{ paddingTop: 10 }}>
-
-        <button
-          onClick={onIndietro}
-          style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 14, padding: '0 0 14px 0', color: C_TESTO_LIGHT, fontFamily: 'Nunito', fontWeight: 600 }}
-        >← Tutte le categorie</button>
-
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-          <div style={{ fontSize: 20, fontWeight: 800, color: C_TESTO }}>{categoria.nome}</div>
-          <button
-            onClick={apriNuova}
-            style={{
-              background: C_ACCENTO, border: 'none', color: 'white',
-              width: 36, height: 36, borderRadius: 10, fontSize: 22,
-              cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
-              boxShadow: '0 2px 8px rgba(209,136,72,0.35)',
-            }}
-          >+</button>
-        </div>
-
-        {/* Lista ricette */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {ricette.map(r => (
-            <div
-              key={r.id}
-              style={{
-                background: '#fff', borderRadius: 12,
-                border: `1px solid ${C_BORDO}`,
-                boxShadow: '0 2px 6px rgba(0,0,0,0.04)',
-              }}
-            >
-              {/* Header riga */}
-              <div
-                onClick={() => setIdEspanso(idEspanso === r.id ? null : r.id)}
-                style={{
-                  padding: '13px 14px', display: 'flex',
-                  justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer',
-                }}
-              >
-                <span style={{ fontWeight: 700, color: C_TESTO, fontSize: 15 }}>{r.titolo}</span>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  {r.isLink && (
-                    <span style={{ fontSize: 14 }} title="Ha un link">🔗</span>
-                  )}
-                  <span style={{ fontSize: 11, color: '#ccc' }}>{idEspanso === r.id ? '▲' : '▼'}</span>
-                </div>
-              </div>
-
-              {/* Dettaglio espanso */}
-              {idEspanso === r.id && (
-                <div style={{ padding: '0 14px 14px', borderTop: `1px solid ${C_SFONDO_INPUT}` }}>
-                  {r.nota ? (
-                    <p style={{ margin: '10px 0 8px', color: '#666', fontSize: 13, whiteSpace: 'pre-line', lineHeight: 1.6 }}>
-                      {r.nota}
-                    </p>
-                  ) : (
-                    <p style={{ margin: '10px 0 8px', color: '#ccc', fontSize: 13, fontStyle: 'italic' }}>Nessuna nota</p>
-                  )}
-
-                  {r.link && (
-                    <p style={{ margin: '0 0 10px', color: C_TESTO_LIGHT, fontSize: 11, wordBreak: 'break-all' }}>
-                      📍 {r.link}
-                    </p>
-                  )}
-
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    {r.isLink && (
-                      <a
-                        href={r.link} target="_blank" rel="noreferrer"
-                        style={{
-                          flex: 1, textAlign: 'center', padding: '8px 0',
-                          background: C_SFONDO_INPUT, borderRadius: 8,
-                          color: C_ACCENTO_SCURO, textDecoration: 'none',
-                          fontFamily: 'Nunito', fontWeight: 700, fontSize: 12,
-                        }}
-                      >Apri link</a>
-                    )}
-                    <button
-                      onClick={() => apriModifica(r)}
-                      style={{
-                        flex: 1, padding: '8px 0', background: 'none',
-                        border: `1px solid ${C_BORDO}`, borderRadius: 8,
-                        color: C_ACCENTO, fontFamily: 'Nunito', fontSize: 12,
-                        cursor: 'pointer', fontWeight: 700,
-                      }}
-                    >Modifica</button>
-                    <button
-                      onClick={() => eliminaRicetta(r.id)}
-                      style={{
-                        padding: '8px 12px', background: 'none',
-                        border: '1px solid #ffcece', borderRadius: 8,
-                        color: '#e08080', fontFamily: 'Nunito', fontSize: 12, cursor: 'pointer',
-                      }}
-                    >Elimina</button>
-                  </div>
-                </div>
-              )}
-            </div>
-          ))}
-
-          {ricette.length === 0 && (
-            <p style={{ textAlign: 'center', color: C_TESTO_LIGHT, marginTop: 40 }}>
-              Nessuna ricetta ancora 🍜<br />
-              <span style={{ fontSize: 13 }}>Premi + per aggiungere la prima idea!</span>
-            </p>
-          )}
-        </div>
-      </div>
-
-      {modalAperto && (
-        <ModalRicetta
-          ricettaIniziale={ricettaEdit}
-          onSalva={salvaRicetta}
-          onChiudi={chiudiModal}
-        />
-      )}
-    </div>
-  )
-}
-
-// ─── SCHERMATA CATEGORIE (root) ───────────────────────────────────
-function Ricette() {
-  const [categorie, setCategorie]         = useState([])
-  const [categoriaAperta, setCategoriaAperta] = useState(null)
-  const [nomeCategoria, setNomeCategoria] = useState('')
-
-  useEffect(() => {
-    const unsub = onSnapshot(collection(db, 'categorie-ricette'), snap => {
-      setCategorie(snap.docs.map(d => ({ id: d.id, ...d.data() })))
+  const salva = () => {
+    if (!titolo.trim()) return
+    onSalva({
+      titolo: titolo.trim(),
+      nota: nota.trim(),
+      link: link.trim(),
+      categoriaId: categoriaId || null,
+      questaSettimana,
     })
-    return () => unsub()
-  }, [])
+  }
+
+  return (
+    <>
+      <div className="section-modal-backdrop" onClick={onChiudi} />
+      <div className="section-modal" style={tema} role="dialog" aria-modal="true" aria-label={ricetta ? 'Modifica ricetta' : 'Nuova ricetta'}>
+        <h3 className="section-title" style={{ marginBottom: 12 }}>{ricetta ? 'Modifica ricetta' : 'Nuova ricetta'}</h3>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+          <input className="section-field" autoFocus value={titolo} onChange={evento => setTitolo(evento.target.value)} placeholder="Titolo *" />
+          <select className="section-field" value={categoriaId} onChange={evento => setCategoriaId(evento.target.value)} aria-label="Categoria">
+            <option value="">Senza categoria</option>
+            {categorie.map(categoria => <option key={categoria.id} value={categoria.id}>{categoria.nome}</option>)}
+          </select>
+          <input className="section-field" value={link} onChange={evento => setLink(evento.target.value)} placeholder="Link (facoltativo)" />
+          <textarea className="section-field" rows="4" value={nota} onChange={evento => setNota(evento.target.value)} placeholder="Descrizione (facoltativa)" />
+          <label style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '4px 2px', fontSize: 14, fontWeight: 800 }}>
+            <input type="checkbox" checked={questaSettimana} onChange={evento => setQuestaSettimana(evento.target.checked)} />
+            Da fare questa settimana
+          </label>
+          <div className="section-inline-actions">
+            <button className="section-primary" onClick={salva} disabled={!titolo.trim()}>Salva</button>
+            <button className="section-secondary" onClick={onChiudi}>Annulla</button>
+          </div>
+        </div>
+      </div>
+    </>
+  )
+}
+
+function Ricette() {
+  const [categorie, setCategorie] = useState([])
+  const [ricette, setRicette] = useState([])
+  const [filtro, setFiltro] = useState(null)
+  const [ricerca, setRicerca] = useState('')
+  const [ricettaInModifica, setRicettaInModifica] = useState(undefined)
+  const [ricettaEspansa, setRicettaEspansa] = useState(null)
+  const [gestioneCategorie, setGestioneCategorie] = useState(false)
+  const [nuovaCategoria, setNuovaCategoria] = useState('')
+  const [categoriaDaEliminare, setCategoriaDaEliminare] = useState(null)
+  const [ricettaDaEliminare, setRicettaDaEliminare] = useState(null)
+
+  useEffect(() => onSnapshot(collection(db, 'categorie-ricette'), snapshot => {
+    const dati = snapshot.docs.map(documento => ({ id: documento.id, ...documento.data() }))
+    setCategorie(ordinaPerTitolo(dati, 'nome'))
+  }), [])
+
+  useEffect(() => onSnapshot(collectionGroup(db, 'ricette'), snapshot => {
+    setRicette(snapshot.docs.map(documento => ({
+      id: documento.id,
+      ref: documento.ref,
+      categoriaPercorsoId: documento.ref.parent.parent?.id || null,
+      ...documento.data(),
+    })))
+  }), [])
+
+  const nomeCategoria = (id) => categorie.find(categoria => categoria.id === id)?.nome || 'Senza categoria'
+
+  const salvaRicetta = async (dati) => {
+    const payload = {
+      ...dati,
+      isLink: Boolean(dati.link),
+      aggiornatoIl: Date.now(),
+    }
+    if (ricettaInModifica) await updateDoc(ricettaInModifica.ref, payload)
+    else {
+      const contenitore = dati.categoriaId || 'senza-categoria'
+      await addDoc(collection(db, 'categorie-ricette', contenitore, 'ricette'), { ...payload, creatoIl: Date.now() })
+    }
+    setRicettaInModifica(undefined)
+  }
 
   const aggiungiCategoria = async () => {
-    if (!nomeCategoria.trim()) return
-    await addDoc(collection(db, 'categorie-ricette'), {
-      nome: nomeCategoria.trim(),
-      creatoIl: new Date().toLocaleDateString('it-IT'),
-    })
-    setNomeCategoria('')
+    const nome = nuovaCategoria.trim()
+    if (!nome) return
+    const esiste = categorie.some(categoria => categoria.nome.localeCompare(nome, 'it', { sensitivity: 'base' }) === 0)
+    if (!esiste) await addDoc(collection(db, 'categorie-ricette'), { nome, creatoIl: Date.now() })
+    setNuovaCategoria('')
   }
 
-  const eliminaCategoria = async (id, nome) => {
-    if (window.confirm(`Eliminare "${nome}" e tutte le sue ricette?`))
-      await deleteDoc(doc(db, 'categorie-ricette', id))
+  const confermaEliminaCategoria = async () => {
+    if (!categoriaDaEliminare) return
+    const collegate = ricette.filter(ricetta => categoriaEffettiva(ricetta) === categoriaDaEliminare.id)
+    await Promise.all(collegate.map(ricetta => updateDoc(ricetta.ref, { categoriaId: null })))
+    await deleteDoc(doc(db, 'categorie-ricette', categoriaDaEliminare.id))
+    if (filtro === categoriaDaEliminare.id) setFiltro(null)
+    setCategoriaDaEliminare(null)
   }
 
-  if (categoriaAperta) {
-    return (
-      <SchermatRicette
-        categoria={categoriaAperta}
-        onIndietro={() => setCategoriaAperta(null)}
-      />
-    )
+  const confermaEliminaRicetta = async () => {
+    if (!ricettaDaEliminare) return
+    await deleteDoc(ricettaDaEliminare.ref)
+    setRicettaDaEliminare(null)
+    setRicettaEspansa(null)
   }
+
+  const testoRicerca = ricerca.trim().toLocaleLowerCase('it')
+  const ricetteFiltrate = ordinaPerTitolo(ricette.filter(ricetta => {
+    const corrispondeCategoria = filtro === null || categoriaEffettiva(ricetta) === filtro || (filtro === 'senza-categoria' && !categoriaEffettiva(ricetta))
+    const contenuto = `${ricetta.titolo || ''} ${ricetta.nota || ''}`.toLocaleLowerCase('it')
+    return corrispondeCategoria && (!testoRicerca || contenuto.includes(testoRicerca))
+  }), 'titolo')
+  const settimanali = ordinaPerTitolo(ricette.filter(ricetta => ricetta.questaSettimana), 'titolo')
 
   return (
-    <div style={{ padding: '0 10px', background: '#fff', minHeight: '100vh', fontFamily: 'Nunito' }}>
-      <div style={{ paddingTop: 10 }}>
+    <div className="section-screen" style={tema}>
+      {settimanali.length > 0 ? (
+        <section style={{ marginBottom: 13, padding: 12, border: '1px solid #edc49f', borderRadius: 15, background: '#fff9f4' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, marginBottom: 8, fontSize: 13, fontWeight: 900 }}>
+            <span>🍽️ Questa settimana</span>
+            <span style={{ color: '#a07848', fontSize: 11 }}>{settimanali.length}</span>
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            {settimanali.map(ricetta => (
+              <span key={`${ricetta.ref.path}-settimana`} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '5px 7px 5px 10px', borderRadius: 999, color: '#7a4a20', background: '#fff1e6', fontSize: 12, fontWeight: 800 }}>
+                {ricetta.titolo}
+                <button onClick={() => updateDoc(ricetta.ref, { questaSettimana: false })} aria-label={`Togli ${ricetta.titolo} da questa settimana`} style={{ width: 20, height: 20, border: 0, borderRadius: '50%', color: '#a8612a', background: '#f5d7bd', cursor: 'pointer' }}>×</button>
+              </span>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
-        {/* Input nuova categoria */}
-        <div style={{
-          display: 'flex', gap: 8, marginBottom: 16,
-          background: C_SFONDO_INPUT, padding: '6px 10px',
-          borderRadius: 15, boxShadow: '0 4px 12px rgba(0,0,0,0.05)',
-        }}>
-          <input
-            value={nomeCategoria}
-            onChange={e => setNomeCategoria(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && aggiungiCategoria()}
-            placeholder="Nuova categoria... 🍽️"
-            style={{
-              flex: 1, border: 'none', outline: 'none', fontSize: 15,
-              fontFamily: 'Nunito', background: 'transparent', color: C_TESTO,
-            }}
-          />
-          <button
-            onClick={aggiungiCategoria}
-            style={{
-              background: C_ACCENTO, border: 'none', color: 'white',
-              width: 32, height: 32, borderRadius: 8, fontSize: 20,
-              cursor: 'pointer', flexShrink: 0,
-            }}
-          >+</button>
-        </div>
-
-        {/* Lista categorie */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {categorie.map(c => (
-            <div
-              key={c.id}
-              onClick={() => setCategoriaAperta(c)}
-              style={{
-                display: 'flex', alignItems: 'center', padding: '14px 16px',
-                background: '#fff', borderRadius: 16, border: `1px solid ${C_BORDO}`,
-                cursor: 'pointer', boxShadow: '0 2px 8px rgba(0,0,0,0.03)',
-              }}
-            >
-              <div style={{
-                width: 44, height: 44, borderRadius: 12, background: C_SFONDO_INPUT,
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                marginRight: 14, flexShrink: 0,
-              }}>
-                <IconaPentola />
-              </div>
-              <div style={{ flex: 1, fontWeight: 800, fontSize: 15, color: C_TESTO }}>{c.nome}</div>
-              <button
-                onClick={e => { e.stopPropagation(); eliminaCategoria(c.id, c.nome) }}
-                style={{ background: 'none', border: 'none', cursor: 'pointer', opacity: 0.35, fontSize: 18 }}
-              >🗑️</button>
-            </div>
-          ))}
-        </div>
-
-        {categorie.length === 0 && (
-          <p style={{ textAlign: 'center', color: C_TESTO_LIGHT, marginTop: 40 }}>
-            Nessuna categoria salvata 🍜
-          </p>
-        )}
+      <div className="section-toolbar">
+        <label className="section-search"><span aria-hidden="true">⌕</span><input value={ricerca} onChange={evento => setRicerca(evento.target.value)} placeholder="Cerca una ricetta…" /></label>
+        <button className="section-plus" onClick={() => setRicettaInModifica(null)} aria-label="Aggiungi ricetta">+</button>
+        <button className="section-menu-button" onClick={() => setGestioneCategorie(true)} aria-label="Gestisci categorie">•••</button>
       </div>
+
+      <div className="section-pills">
+        <button className={`section-pill${filtro === null ? ' is-active' : ''}`} onClick={() => setFiltro(null)}>Tutte</button>
+        {categorie.map(categoria => <button key={categoria.id} className={`section-pill${filtro === categoria.id ? ' is-active' : ''}`} onClick={() => setFiltro(filtro === categoria.id ? null : categoria.id)}>{categoria.nome}</button>)}
+        {ricette.some(ricetta => !categoriaEffettiva(ricetta)) ? <button className={`section-pill${filtro === 'senza-categoria' ? ' is-active' : ''}`} onClick={() => setFiltro(filtro === 'senza-categoria' ? null : 'senza-categoria')}>Senza categoria</button> : null}
+      </div>
+
+      <div className="section-list" style={{ gap: 8 }}>
+        {ricetteFiltrate.map(ricetta => {
+          const aperta = ricettaEspansa === ricetta.ref.path
+          const categoriaId = categoriaEffettiva(ricetta)
+          return (
+            <article key={ricetta.ref.path} style={{ padding: '11px 12px', border: '1px solid rgba(209,136,72,.28)', borderRadius: 13, background: '#fff', boxShadow: '0 2px 8px rgba(0,0,0,.03)' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', gap: 10, alignItems: 'start' }}>
+                <button onClick={() => setRicettaEspansa(aperta ? null : ricetta.ref.path)} style={{ minWidth: 0, padding: 0, border: 0, color: '#5a3010', background: 'transparent', textAlign: 'left', cursor: 'pointer' }}>
+                  <strong style={{ display: 'block', fontSize: 15 }}>{ricetta.titolo}</strong>
+                  {ricetta.nota ? <span style={{ display: 'block', marginTop: 3, color: '#80634f', fontSize: 12, lineHeight: 1.35 }}>{ricetta.nota.length > 100 && !aperta ? `${ricetta.nota.slice(0, 100)}…` : ricetta.nota}</span> : null}
+                  <span style={{ display: 'inline-flex', marginTop: 7, padding: '3px 8px', borderRadius: 999, color: '#7a4a20', background: '#fff1e6', fontSize: 10, fontWeight: 900 }}>{nomeCategoria(categoriaId)}</span>
+                </button>
+                <label style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, color: '#8a786a', fontSize: 9, fontWeight: 800, cursor: 'pointer' }}>
+                  <input type="checkbox" checked={Boolean(ricetta.questaSettimana)} onChange={evento => updateDoc(ricetta.ref, { questaSettimana: evento.target.checked })} style={{ width: 20, height: 20, accentColor: '#d18848' }} />
+                  Settimana
+                </label>
+              </div>
+              {aperta ? (
+                <div className="section-inline-actions" style={{ marginTop: 10, paddingTop: 9, borderTop: '1px solid #fff1e6' }}>
+                  {ricetta.link ? <a className="section-primary" style={{ display: 'grid', placeItems: 'center', minHeight: 36, padding: 7, textDecoration: 'none' }} href={linkNavigabile(ricetta.link)} target="_blank" rel="noreferrer">Apri link</a> : null}
+                  <button className="section-secondary" onClick={() => setRicettaInModifica(ricetta)}>Modifica</button>
+                  <button className="section-danger" onClick={() => setRicettaDaEliminare(ricetta)}>Elimina</button>
+                </div>
+              ) : null}
+            </article>
+          )
+        })}
+      </div>
+      {ricetteFiltrate.length === 0 ? <p className="section-empty">Nessuna ricetta trovata 🍜</p> : null}
+
+      {ricettaInModifica !== undefined ? <ModalRicetta categorie={categorie} ricetta={ricettaInModifica} onSalva={salvaRicetta} onChiudi={() => setRicettaInModifica(undefined)} /> : null}
+
+      {gestioneCategorie ? (
+        <>
+          <div className="section-modal-backdrop" onClick={() => setGestioneCategorie(false)} />
+          <div className="section-modal" style={tema} role="dialog" aria-modal="true" aria-label="Gestisci categorie ricette">
+            <h3 className="section-title" style={{ marginBottom: 12 }}>Categorie</h3>
+            <div className="section-inline-actions" style={{ marginBottom: 12 }}>
+              <input className="section-field" value={nuovaCategoria} onChange={evento => setNuovaCategoria(evento.target.value)} onKeyDown={evento => evento.key === 'Enter' && aggiungiCategoria()} placeholder="Nuova categoria…" />
+              <button className="section-primary" style={{ flex: '0 0 42px' }} onClick={aggiungiCategoria}>+</button>
+            </div>
+            <div className="section-list">
+              {categorie.map(categoria => (
+                <div key={categoria.id} className="section-row" style={{ gridTemplateColumns: 'minmax(0,1fr) auto' }}>
+                  <span className="section-row-text">{categoria.nome}</span>
+                  <button className="section-icon-button" onClick={() => { setGestioneCategorie(false); setCategoriaDaEliminare(categoria) }} aria-label={`Elimina categoria ${categoria.nome}`}>🗑️</button>
+                </div>
+              ))}
+            </div>
+            <button className="section-secondary" style={{ width: '100%', marginTop: 12 }} onClick={() => setGestioneCategorie(false)}>Chiudi</button>
+          </div>
+        </>
+      ) : null}
+
+      {categoriaDaEliminare ? <ConfermaCancella messaggio={`Eliminare "${categoriaDaEliminare.nome}"? Le ricette resteranno come "Senza categoria".`} onConferma={confermaEliminaCategoria} onAnnulla={() => setCategoriaDaEliminare(null)} /> : null}
+      {ricettaDaEliminare ? <ConfermaCancella messaggio={`Eliminare la ricetta "${ricettaDaEliminare.titolo}"?`} onConferma={confermaEliminaRicetta} onAnnulla={() => setRicettaDaEliminare(null)} /> : null}
     </div>
   )
 }

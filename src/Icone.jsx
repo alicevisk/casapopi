@@ -20,7 +20,7 @@ export function Icona({ id }) {
         <rect x="6" y="16" width="36" height="10" rx="4" fill="#f0a0c0"/>
         <path d="M24 16 C24 16 16 10 20 6 C24 2 24 10 24 16Z" fill="#d06090"/>
         <path d="M24 16 C24 16 32 10 28 6 C24 2 24 10 24 16Z" fill="#d06090"/>
-        <line x1="24" y1="16" x2="24" y2="42" stroke="#c05080" stroke-width="2" stroke-linecap="round" opacity="0.5"/>
+        <line x1="24" y1="16" x2="24" y2="42" stroke="#c05080" strokeWidth="2" strokeLinecap="round" opacity="0.5"/>
       </svg>
       );
         case 'casa':
@@ -28,7 +28,7 @@ export function Icona({ id }) {
        <svg width="44" height="44" viewBox="0 0 48 48" fill="none">
         <path d="M8 24L24 10L40 24V42H30V30H18V42H8V24Z" fill="#70b898"/>
         <rect x="19" y="30" width="10" height="12" rx="2" fill="#a8d8c0"/>
-        <path d="M5 26L24 8L43 26" stroke="#50987a" stroke-width="2" stroke-linecap="round" fill="none" opacity="0.5"/>
+        <path d="M5 26L24 8L43 26" stroke="#50987a" strokeWidth="2" strokeLinecap="round" fill="none" opacity="0.5"/>
         <rect x="27" y="19" width="6" height="6" rx="1" fill="#a8d8c0"/>
       </svg>
       );

@@ -1,115 +1,110 @@
-import { useState, useEffect } from 'react'
-import { db, auth } from './firebase'
-import { collection, addDoc, onSnapshot, doc, updateDoc, deleteDoc, setDoc } from 'firebase/firestore'
+import { useEffect, useState } from 'react'
+import { addDoc, collection, deleteDoc, doc, onSnapshot, updateDoc } from 'firebase/firestore'
+import { db } from './firebase'
+import { dividiChecklist } from './utils/liste'
 
-// ─── COLORI SEZIONE ──────────────────────────────────────────────
-const C_SFONDO_INPUT = '#fde2e4'
-const C_BORDO        = '#fde2e4'
-const C_ACCENTO      = '#f4a0b0'
-const C_TESTO        = '#6b3a52'
-// ─────────────────────────────────────────────────────────────────
+const tema = {
+  '--section-soft': '#fde2e4',
+  '--section-pale': '#fff5f7',
+  '--section-border': '#fde2e4',
+  '--section-accent': '#f4a0b0',
+  '--section-ink': '#6b3a52',
+  '--section-muted': '#b08898',
+}
+
+const normalizza = (testo) => testo.toLocaleLowerCase('it').trim()
+
+function RigaSpesa({ elemento, evidenziato, onToggle, onElimina }) {
+  return (
+    <div className={`section-row${elemento.fatto ? ' is-done' : ''}${evidenziato ? ' is-flash' : ''}`}>
+      <button
+        className={`section-check${elemento.fatto ? ' is-checked' : ''}`}
+        onClick={() => onToggle(elemento)}
+        aria-label={elemento.fatto ? `Rimetti ${elemento.testo} da comprare` : `Segna ${elemento.testo} come acquistato`}
+      >
+        {elemento.fatto ? '✓' : ''}
+      </button>
+      <span
+        className={`section-row-text${elemento.fatto ? ' is-done' : ''}`}
+        onClick={() => onToggle(elemento)}
+      >
+        {elemento.testo}
+        {evidenziato ? <small style={{ marginLeft: 8, color: '#d76f87' }}>già in lista!</small> : null}
+      </span>
+      <button className="section-icon-button" onClick={() => onElimina(elemento.id)} aria-label={`Elimina ${elemento.testo}`}>🗑️</button>
+    </div>
+  )
+}
 
 function Spesa() {
   const [elementi, setElementi] = useState([])
   const [nuovoElemento, setNuovoElemento] = useState('')
   const [flashId, setFlashId] = useState(null)
+  const [acquistatiAperti, setAcquistatiAperti] = useState(false)
 
-  useEffect(() => {
-    const unsub = onSnapshot(collection(db, 'lista'), (snapshot) => {
-      const dati = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }))
-      setElementi(dati)
-    })
-    return () => unsub()
-  }, [])
+  useEffect(() => onSnapshot(collection(db, 'lista'), snapshot => {
+    setElementi(snapshot.docs.map(documento => ({ id: documento.id, ...documento.data() })))
+  }), [])
 
   const aggiungi = async () => {
     const testo = nuovoElemento.trim()
     if (!testo) return
-
-    const normalizza = (str) => str.toLowerCase().trim()
-    const esistente = elementi.find(el => normalizza(el.testo) === normalizza(testo))
+    const esistente = elementi.find(elemento => normalizza(elemento.testo) === normalizza(testo))
 
     if (esistente) {
-      if (esistente.fatto) {
-        await updateDoc(doc(db, 'lista', esistente.id), { fatto: false })
-      }
+      if (esistente.fatto) await updateDoc(doc(db, 'lista', esistente.id), { fatto: false })
       setFlashId(esistente.id)
-      setTimeout(() => setFlashId(null), 1200)
+      window.setTimeout(() => setFlashId(null), 1200)
     } else {
       await addDoc(collection(db, 'lista'), { testo, fatto: false })
     }
-
     setNuovoElemento('')
   }
 
-  const toggleFatto = async (id, fattoAttuale) => {
-    await updateDoc(doc(db, 'lista', id), { fatto: !fattoAttuale })
-  }
-
-  const elimina = async (id) => {
-    await deleteDoc(doc(db, 'lista', id))
-  }
-
-  const ordinati = [
-    ...elementi.filter(el => !el.fatto).sort((a,b) => 
-      a.testo.toLowerCase().localeCompare(b.testo.toLowerCase(), 'it')
-  ),
-    ...elementi.filter(el => el.fatto),
-  ]
+  const toggle = (elemento) => updateDoc(doc(db, 'lista', elemento.id), { fatto: !elemento.fatto })
+  const elimina = (id) => deleteDoc(doc(db, 'lista', id))
+  const { attivi, completati } = dividiChecklist(elementi)
 
   return (
-    <div style={{ padding: '0 10px', background: '#fff', minHeight: '100vh', fontFamily: 'Nunito' }}>
-      <div style={{ paddingTop: 10 }}>
-        <div style={{
-          display: 'flex', gap: 8, marginBottom: 14, background: C_SFONDO_INPUT,
-          padding: '6px 10px', borderRadius: 15, boxShadow: '0 4px 12px rgba(0,0,0,0.05)',
-        }}>
-          <input
-            value={nuovoElemento}
-            onChange={e => setNuovoElemento(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && aggiungi()}
-            placeholder="Cosa manca? 🍎"
-            style={{ flex: 1, border: 'none', outline: 'none', fontSize: 15, fontFamily: 'Nunito', background: 'transparent' }}
-          />
-          <button onClick={aggiungi} style={{ background: C_ACCENTO, border: 'none', color: 'white', width: 32, height: 32, borderRadius: 8, fontSize: 20, cursor: 'pointer' }}>+</button>
-        </div>
+    <div className="section-screen" style={tema}>
+      <div className="section-inputbar">
+        <input
+          value={nuovoElemento}
+          onChange={evento => setNuovoElemento(evento.target.value)}
+          onKeyDown={evento => evento.key === 'Enter' && aggiungi()}
+          placeholder="Cosa manca? 🍎"
+          aria-label="Nuovo articolo"
+        />
+        <button className="section-plus" onClick={aggiungi} aria-label="Aggiungi articolo">+</button>
       </div>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        {ordinati.map(el => {
-          const isFlash = el.id === flashId
-          return (
-            <div key={el.id} style={{
-              display: 'flex', alignItems: 'center', gap: 6,
-              background: isFlash ? '#ffeef2' : (el.fatto ? '#f9f9f9' : '#fff'),
-              padding: '8px 12px', borderRadius: 12, transition: 'background 0.4s',
-              border: isFlash ? `1.5px solid ${C_ACCENTO}` : (el.fatto ? '1px solid #eee' : `1px solid ${C_BORDO}`),
-              boxShadow: el.fatto ? 'none' : '0 2px 8px rgba(0,0,0,0.03)', minHeight: 40,
-            }}>
-              <div onClick={() => toggleFatto(el.id, el.fatto)} style={{
-                width: 20, height: 20, borderRadius: 5, border: `2px solid ${C_ACCENTO}`,
-                background: el.fatto ? C_ACCENTO : 'transparent',
-                display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0,
-              }}>
-                {el.fatto && <span style={{ color: 'white', fontSize: 14 }}>✓</span>}
-              </div>
-              <span onClick={() => toggleFatto(el.id, el.fatto)} style={{
-                flex: 1, fontSize: 15, fontFamily: 'Nunito', fontWeight: 600,
-                color: isFlash ? '#c0607a' : (el.fatto ? '#bbb' : C_TESTO),
-                textDecoration: el.fatto ? 'line-through' : 'none', cursor: 'pointer',
-              }}>
-                {el.testo}
-                {isFlash && <span style={{ fontSize: 12, marginLeft: 8, color: C_ACCENTO, fontWeight: 700 }}>già in lista!</span>}
-              </span>
-              <button onClick={() => elimina(el.id)} style={{ background: 'none', border: 'none', fontSize: 16, cursor: 'pointer', opacity: 0.4 }}>🗑️</button>
+      <div className="section-list">
+        {attivi.map(elemento => (
+          <RigaSpesa key={elemento.id} elemento={elemento} evidenziato={elemento.id === flashId} onToggle={toggle} onElimina={elimina} />
+        ))}
+      </div>
+
+      {completati.length > 0 ? (
+        <section className="section-archive">
+          <button
+            className="section-archive-toggle"
+            onClick={() => setAcquistatiAperti(aperti => !aperti)}
+            aria-expanded={acquistatiAperti}
+          >
+            <span className={`section-chevron${acquistatiAperti ? ' is-open' : ''}`}>›</span>
+            <strong>Acquistati</strong>
+          </button>
+          {acquistatiAperti ? (
+            <div className="section-archive-content section-list">
+              {completati.map(elemento => (
+                <RigaSpesa key={elemento.id} elemento={elemento} evidenziato={elemento.id === flashId} onToggle={toggle} onElimina={elimina} />
+              ))}
             </div>
-          )
-        })}
-      </div>
+          ) : null}
+        </section>
+      ) : null}
 
-      {elementi.length === 0 && (
-        <p style={{ textAlign: 'center', color: '#b08898', marginTop: 40, fontFamily: 'Nunito' }}>La lista è vuota 🌸</p>
-      )}
+      {elementi.length === 0 ? <p className="section-empty">La lista è vuota 🌸</p> : null}
     </div>
   )
 }

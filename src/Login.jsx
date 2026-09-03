@@ -18,7 +18,7 @@ function Login() {
     try {
       setErrore('')
       await signInWithEmailAndPassword(auth, email, password)
-    } catch (e) {
+    } catch {
       setErrore('Email o password errati 🙈')
     }
   }

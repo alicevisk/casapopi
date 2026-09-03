@@ -1,438 +1,215 @@
-import { useState, useEffect } from 'react'
+import { useEffect, useState } from 'react'
+import { addDoc, collection, deleteDoc, doc, onSnapshot, updateDoc } from 'firebase/firestore'
 import { db } from './firebase'
-import { collection, addDoc, onSnapshot, deleteDoc, doc, updateDoc } from 'firebase/firestore'
+import { ordinaChecklist, ordinaPerCreazioneDesc } from './utils/liste'
 
-// ─── COLORI SEZIONE ──────────────────────────────────────────────
-const C_SFONDO_INPUT = '#bee1e6'   // sfondo barra input
-const C_BORDO        = '#bee1e6'   // bordo elementi lista
-const C_ACCENTO      = '#6ab8c8'   // checkbox, bottone +, bordi attivi
-const C_TESTO        = '#1a5a6a'   // testo elementi
-// ─────────────────────────────────────────────────────────────────
+const tema = {
+  '--section-soft': '#bee1e6',
+  '--section-pale': '#f3fbfc',
+  '--section-border': '#cce7eb',
+  '--section-accent': '#6ab8c8',
+  '--section-ink': '#1a5a6a',
+  '--section-muted': '#7899a1',
+}
 
-function Valigia() {
+const normalizza = (testo) => testo.toLocaleLowerCase('it').trim()
+
+function IconaValigia() {
+  return (
+    <svg width="42" height="42" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+      <path d="M12 18a6 6 0 0 1 6-6h12a6 6 0 0 1 6 6v20a4 4 0 0 1-4 4H16a4 4 0 0 1-4-4V18z" fill="#6ab8c8" />
+      <path d="M19 12V9a3 3 0 0 1 3-3h4a3 3 0 0 1 3 3v3" stroke="#1a5a6a" strokeWidth="3" strokeLinecap="round" />
+      <path d="M18 28h12a3 3 0 0 1 3 3v7a2 2 0 0 1-2 2H20a2 2 0 0 1-2-2v-7a3 3 0 0 1 3-3z" fill="#4a9aaa" opacity=".8" />
+    </svg>
+  )
+}
+
+function Valigia({ viaggioApertoId, onApriViaggio, onIndietro }) {
   const [viaggi, setViaggi] = useState([])
   const [nomeViaggio, setNomeViaggio] = useState('')
-  const [viaggioAperto, setViaggioAperto] = useState(null)
   const [nuovoElemento, setNuovoElemento] = useState('')
   const [elementi, setElementi] = useState([])
   const [flashId, setFlashId] = useState(null)
-
-  // Stato pannello "Copia da..."
   const [pannelloCopia, setPannelloCopia] = useState(false)
   const [viaggioSorgente, setViaggioSorgente] = useState('')
   const [elementiSorgente, setElementiSorgente] = useState([])
   const [selezionati, setSelezionati] = useState([])
   const [feedbackCopia, setFeedbackCopia] = useState('')
 
-  // Ascolta in tempo reale tutti i viaggi
+  const viaggiOrdinati = ordinaPerCreazioneDesc(viaggi)
+  const viaggioAperto = viaggi.find(viaggio => viaggio.id === viaggioApertoId) || null
+  const altriViaggi = viaggiOrdinati.filter(viaggio => viaggio.id !== viaggioApertoId)
+
+  useEffect(() => onSnapshot(collection(db, 'viaggi'), snapshot => {
+    setViaggi(snapshot.docs.map((documento, posizione) => ({
+      id: documento.id,
+      ordineLegacy: posizione,
+      ...documento.data(),
+    })))
+  }), [])
+
   useEffect(() => {
-    const unsub = onSnapshot(collection(db, 'viaggi'), (snapshot) => {
-      setViaggi(snapshot.docs.map(d => ({ id: d.id, ...d.data() })))
+    if (!viaggioApertoId) return undefined
+    return onSnapshot(collection(db, 'viaggi', viaggioApertoId, 'elementi'), snapshot => {
+      setElementi(snapshot.docs.map(documento => ({ id: documento.id, ...documento.data() })))
     })
-    return () => unsub()
-  }, [])
+  }, [viaggioApertoId])
 
-  // Ascolta gli elementi del viaggio aperto
   useEffect(() => {
-    if (!viaggioAperto) { setElementi([]); return }
-    const unsub = onSnapshot(
-      collection(db, 'viaggi', viaggioAperto.id, 'elementi'),
-      (snapshot) => setElementi(snapshot.docs.map(d => ({ id: d.id, ...d.data() })))
-    )
-    return () => unsub()
-  }, [viaggioAperto])
-
-  // Quando si sceglie un viaggio sorgente, carica i suoi elementi
-  useEffect(() => {
-    if (!viaggioSorgente) { setElementiSorgente([]); setSelezionati([]); return }
-    const unsub = onSnapshot(
-      collection(db, 'viaggi', viaggioSorgente, 'elementi'),
-      (snapshot) => { setElementiSorgente(snapshot.docs.map(d => ({ id: d.id, ...d.data() }))); setSelezionati([]) }
-    )
-    return () => unsub()
+    if (!viaggioSorgente) return undefined
+    return onSnapshot(collection(db, 'viaggi', viaggioSorgente, 'elementi'), snapshot => {
+      setElementiSorgente(ordinaChecklist(snapshot.docs.map(documento => ({ id: documento.id, ...documento.data() }))))
+      setSelezionati([])
+    })
   }, [viaggioSorgente])
 
+  const chiudiPannello = () => {
+    setPannelloCopia(false)
+    setViaggioSorgente('')
+    setElementiSorgente([])
+    setSelezionati([])
+  }
+
   const aggiungiViaggio = async () => {
-    if (!nomeViaggio.trim()) return
-    await addDoc(collection(db, 'viaggi'), { nome: nomeViaggio })
+    const nome = nomeViaggio.trim()
+    if (!nome) return
+    await addDoc(collection(db, 'viaggi'), { nome, creatoIl: Date.now() })
     setNomeViaggio('')
   }
-
-  const eliminaViaggio = async (id) => {
-    await deleteDoc(doc(db, 'viaggi', id))
-    if (viaggioAperto?.id === id) setViaggioAperto(null)
-  }
-
-  const normalizza = (str) => str.toLowerCase().trim()
 
   const aggiungiElemento = async () => {
     const testo = nuovoElemento.trim()
     if (!testo || !viaggioAperto) return
-    const esistente = elementi.find(el => normalizza(el.testo) === normalizza(testo))
+    const esistente = elementi.find(elemento => normalizza(elemento.testo) === normalizza(testo))
     if (esistente) {
-      // Elemento già presente: ripescalo se era fatto
-      if (esistente.fatto) {
-        await updateDoc(doc(db, 'viaggi', viaggioAperto.id, 'elementi', esistente.id), { fatto: false })
-      }
+      if (esistente.fatto) await updateDoc(doc(db, 'viaggi', viaggioAperto.id, 'elementi', esistente.id), { fatto: false })
       setFlashId(esistente.id)
-      setTimeout(() => setFlashId(null), 1200)
+      window.setTimeout(() => setFlashId(null), 1200)
     } else {
       await addDoc(collection(db, 'viaggi', viaggioAperto.id, 'elementi'), { testo, fatto: false })
     }
     setNuovoElemento('')
   }
 
-  const toggleFatto = async (elementoId, fattoAttuale) => {
-    await updateDoc(doc(db, 'viaggi', viaggioAperto.id, 'elementi', elementoId), { fatto: !fattoAttuale })
-  }
-
-  const eliminaElemento = async (elementoId) => {
-    await deleteDoc(doc(db, 'viaggi', viaggioAperto.id, 'elementi', elementoId))
-  }
-
-  const toggleSelezionato = (id) => {
-    setSelezionati(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])
-  }
+  const toggleElemento = (elemento) => updateDoc(doc(db, 'viaggi', viaggioAperto.id, 'elementi', elemento.id), { fatto: !elemento.fatto })
+  const eliminaElemento = (id) => deleteDoc(doc(db, 'viaggi', viaggioAperto.id, 'elementi', id))
+  const toggleSelezionato = (id) => setSelezionati(attuali => attuali.includes(id) ? attuali.filter(valore => valore !== id) : [...attuali, id])
 
   const selezionaTutti = () => {
-    setSelezionati(selezionati.length === elementiSorgente.length ? [] : elementiSorgente.map(e => e.id))
+    const disponibili = elementiSorgente.filter(elemento => !elementi.some(presente => normalizza(presente.testo) === normalizza(elemento.testo)))
+    setSelezionati(attuali => attuali.length === disponibili.length ? [] : disponibili.map(elemento => elemento.id))
   }
 
   const importaElementi = async () => {
-    if (!viaggioSorgente || selezionati.length === 0) return
-    let copiati = 0, saltati = 0
-    for (const id of selezionati) {
-      const el = elementiSorgente.find(e => e.id === id)
-      if (!el) continue
-      if (elementi.some(e => normalizza(e.testo) === normalizza(el.testo))) { saltati++; continue }
-      await addDoc(collection(db, 'viaggi', viaggioAperto.id, 'elementi'), { testo: el.testo, fatto: false })
-      copiati++
+    if (!viaggioAperto || selezionati.length === 0) return
+    const daCopiare = elementiSorgente.filter(elemento => selezionati.includes(elemento.id))
+    for (const elemento of daCopiare) {
+      if (!elementi.some(presente => normalizza(presente.testo) === normalizza(elemento.testo))) {
+        await addDoc(collection(db, 'viaggi', viaggioAperto.id, 'elementi'), { testo: elemento.testo, fatto: false })
+      }
     }
-    const nomeS = viaggi.find(v => v.id === viaggioSorgente)?.nome || ''
-    setFeedbackCopia(
-      copiati === 0 ? 'Tutti già presenti in questa lista'
-      : saltati > 0 ? `${copiati} aggiunti da "${nomeS}" (${saltati} già presenti, saltati)`
-      : `${copiati} element${copiati === 1 ? 'o aggiunto' : 'i aggiunti'} da "${nomeS}" ✓`
-    )
-    setTimeout(() => setFeedbackCopia(''), 3000)
+    setFeedbackCopia(`${daCopiare.length} ${daCopiare.length === 1 ? 'elemento aggiunto' : 'elementi aggiunti'} ✓`)
+    window.setTimeout(() => setFeedbackCopia(''), 2500)
     chiudiPannello()
   }
 
-  const chiudiPannello = () => {
-    setPannelloCopia(false); setViaggioSorgente(''); setElementiSorgente([]); setSelezionati([])
-  }
-
-  const altriViaggi = viaggi.filter(v => v.id !== viaggioAperto?.id)
-
-  // ─── SCHERMATA CHECKLIST VIAGGIO ──────────────────────────────────────────────
   if (viaggioAperto) {
-    const fatti = elementi.filter(e => e.fatto).length
-    const totale = elementi.length
-    const percentuale = totale > 0 ? Math.round((fatti / totale) * 100) : 0
-    const ordinati = [...elementi.filter(el => !el.fatto), ...elementi.filter(el => el.fatto)]
+    const ordinati = ordinaChecklist(elementi)
+    const preparati = elementi.filter(elemento => elemento.fatto).length
+    const percentuale = elementi.length ? Math.round((preparati / elementi.length) * 100) : 0
 
     return (
-      <div style={{ padding: '0 10px' }}>
+      <div className="section-screen" style={tema}>
+        <button className="section-icon-button" style={{ width: 'auto', paddingInline: 0, opacity: 1, fontWeight: 800 }} onClick={() => { setElementi([]); chiudiPannello(); onIndietro() }}>← Tutti i viaggi</button>
 
-        {/* Torna alla lista viaggi */}
-        <button
-          onClick={() => { setViaggioAperto(null); chiudiPannello() }}
-          style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 14, padding: '0 0 14px 0', color: C_TESTO, fontFamily: 'Nunito', fontWeight: 600 }}
-        >← Tutti i viaggi</button>
+        <div className="section-toolbar" style={{ marginTop: 4, marginBottom: 2 }}>
+          <h3 className="section-title">{viaggioAperto.nome}</h3>
+          {altriViaggi.length > 0 ? (
+            <button className="section-secondary" style={{ minHeight: 32, padding: '6px 10px', borderStyle: 'dashed', fontSize: 12 }} onClick={() => setPannelloCopia(true)}>⧉ Copia da…</button>
+          ) : null}
+        </div>
 
-        {/* Intestazione viaggio + contatore */}
-        <div style={{ marginBottom: 4 }}>
-          <div style={{ fontSize: 20, fontWeight: 800, color: C_TESTO, fontFamily: 'Nunito' }}>
-            {viaggioAperto.nome}
-          </div>
-          {totale > 0 && (
-            <div style={{ fontSize: 13, color: '#888', marginTop: 2, fontFamily: 'Nunito' }}>
-              {fatti}/{totale} preparati — {percentuale}%
+        {elementi.length > 0 ? (
+          <>
+            <div style={{ color: '#7899a1', fontSize: 12 }}>{preparati}/{elementi.length} preparati — {percentuale}%</div>
+            <div style={{ height: 6, margin: '9px 0 14px', overflow: 'hidden', borderRadius: 10, background: '#bee1e6' }}>
+              <div style={{ width: `${percentuale}%`, height: '100%', borderRadius: 10, background: '#6ab8c8', transition: 'width .3s' }} />
             </div>
-          )}
+          </>
+        ) : <div style={{ height: 10 }} />}
+
+        <div className="section-inputbar">
+          <input value={nuovoElemento} onChange={evento => setNuovoElemento(evento.target.value)} onKeyDown={evento => evento.key === 'Enter' && aggiungiElemento()} placeholder="Cosa porti?" aria-label="Nuovo elemento valigia" />
+          <button className="section-plus" onClick={aggiungiElemento} aria-label="Aggiungi elemento">+</button>
         </div>
 
-        {/* Barra progresso */}
-        {totale > 0 && (
-          <div style={{ height: 6, background: C_SFONDO_INPUT, borderRadius: 10, margin: '10px 0 16px', overflow: 'hidden' }}>
-            <div style={{ height: '100%', width: `${percentuale}%`, background: C_ACCENTO, borderRadius: 10, transition: 'width 0.4s' }} />
-          </div>
-        )}
+        {feedbackCopia ? <div style={{ marginBottom: 10, padding: '8px 12px', borderRadius: 10, background: '#e8f7fa', fontSize: 13, fontWeight: 700 }}>{feedbackCopia}</div> : null}
 
-        {/* ── Barra di input ── */}
-        <div style={{
-          display: 'flex', gap: 8, marginBottom: 14,
-          background: C_SFONDO_INPUT, padding: '6px 10px',
-          borderRadius: 15, boxShadow: '0 4px 12px rgba(0,0,0,0.05)',
-        }}>
-          <input
-            value={nuovoElemento}
-            onChange={e => setNuovoElemento(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && aggiungiElemento()}
-            placeholder="Cosa porti?"
-            style={{ flex: 1, border: 'none', outline: 'none', fontSize: 15, fontFamily: 'Nunito', background: 'transparent' }}
-          />
-          <button
-            onClick={aggiungiElemento}
-            style={{ background: C_ACCENTO, border: 'none', color: 'white', width: 32, height: 32, borderRadius: 8, fontSize: 20, cursor: 'pointer' }}
-          >+</button>
+        <div className="section-list">
+          {ordinati.map(elemento => (
+            <div key={elemento.id} className={`section-row${elemento.fatto ? ' is-done' : ''}${elemento.id === flashId ? ' is-flash' : ''}`}>
+              <button className={`section-check${elemento.fatto ? ' is-checked' : ''}`} onClick={() => toggleElemento(elemento)} aria-label={`${elemento.fatto ? 'Deseleziona' : 'Seleziona'} ${elemento.testo}`}>{elemento.fatto ? '✓' : ''}</button>
+              <span className={`section-row-text${elemento.fatto ? ' is-done' : ''}`} onClick={() => toggleElemento(elemento)}>{elemento.testo}{elemento.id === flashId ? <small style={{ marginLeft: 8, color: '#4e9aaa' }}>già in lista!</small> : null}</span>
+              <button className="section-icon-button" onClick={() => eliminaElemento(elemento.id)} aria-label={`Elimina ${elemento.testo}`}>🗑️</button>
+            </div>
+          ))}
         </div>
+        {elementi.length === 0 ? <p className="section-empty">Niente in lista 🧦</p> : null}
 
-        {/* Feedback copia */}
-        {feedbackCopia && (
-          <div style={{ background: C_SFONDO_INPUT, borderRadius: 10, padding: '8px 14px', fontSize: 13, fontFamily: 'Nunito', fontWeight: 600, color: C_TESTO, marginBottom: 12 }}>
-            {feedbackCopia}
-          </div>
-        )}
-
-        {elementi.length === 0 && !pannelloCopia && (
-          <p style={{ textAlign: 'center', color: '#888', marginTop: 30, marginBottom: 30, fontFamily: 'Nunito' }}>
-            Niente in lista 🧦
-          </p>
-        )}
-
-        {/* ── Lista elementi ── */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          {ordinati.map(el => {
-            const isFlash = el.id === flashId
-            return (
-              <div
-                key={el.id}
-                style={{
-                  display: 'flex', alignItems: 'center', gap: 6,
-                  // flash (elemento ripescato) → azzurro chiaro | fatto → grigio | normale → bianco
-                  background: isFlash ? '#e8f7fa' : (el.fatto ? '#f9f9f9' : '#fff'),
-                  padding: '8px 12px', borderRadius: 12,
-                  transition: 'background 0.3s',
-                  border: isFlash ? `1.5px solid ${C_ACCENTO}` : (el.fatto ? '1px solid #eee' : `1px solid ${C_BORDO}`),
-                  minHeight: 40,
-                }}
-              >
-                {/* Checkbox */}
-                <div
-                  onClick={() => toggleFatto(el.id, el.fatto)}
-                  style={{
-                    width: 20, height: 20, borderRadius: 5,
-                    border: `2px solid ${C_ACCENTO}`,
-                    background: el.fatto ? C_ACCENTO : 'transparent',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    cursor: 'pointer', flexShrink: 0,
-                  }}
-                >
-                  {el.fatto && <span style={{ color: 'white', fontSize: 13 }}>✓</span>}
-                </div>
-
-                {/* Testo */}
-                <span
-                  onClick={() => toggleFatto(el.id, el.fatto)}
-                  style={{
-                    flex: 1, fontSize: 15, fontFamily: 'Nunito', fontWeight: 600,
-                    color: el.fatto ? '#bbb' : C_TESTO,
-                    textDecoration: el.fatto ? 'line-through' : 'none',
-                    cursor: 'pointer',
-                  }}
-                >
-                  {el.testo}
-                  {isFlash && (
-                    <span style={{ fontSize: 12, marginLeft: 8, color: C_ACCENTO, fontWeight: 700 }}>già in lista!</span>
-                  )}
-                </span>
-
-                {/* Elimina */}
-                <button
-                  onClick={() => eliminaElemento(el.id)}
-                  style={{ background: 'none', border: 'none', fontSize: 16, cursor: 'pointer', opacity: 0.4 }}
-                >🗑️</button>
+        {pannelloCopia ? (
+          <>
+            <div className="section-modal-backdrop" onClick={chiudiPannello} />
+            <div className="section-modal" style={tema} role="dialog" aria-modal="true" aria-label="Copia elementi da un altro viaggio">
+              <h3 className="section-title" style={{ marginBottom: 12 }}>Copia da…</h3>
+              <select className="section-field" value={viaggioSorgente} onChange={evento => setViaggioSorgente(evento.target.value)}>
+                <option value="">Scegli un viaggio</option>
+                {altriViaggi.map(viaggio => <option key={viaggio.id} value={viaggio.id}>{viaggio.nome}</option>)}
+              </select>
+              {elementiSorgente.length > 0 ? (
+                <>
+                  <button className="section-icon-button" style={{ width: 'auto', marginTop: 8, opacity: 1, color: '#4e9aaa', fontWeight: 800 }} onClick={selezionaTutti}>Seleziona tutti</button>
+                  <div className="section-list" style={{ margin: '6px 0 12px' }}>
+                    {elementiSorgente.map(elemento => {
+                      const presente = elementi.some(attuale => normalizza(attuale.testo) === normalizza(elemento.testo))
+                      const selezionato = selezionati.includes(elemento.id)
+                      return (
+                        <div key={elemento.id} className={`section-row${presente ? ' is-done' : ''}`} onClick={() => !presente && toggleSelezionato(elemento.id)} style={{ cursor: presente ? 'default' : 'pointer', opacity: presente ? .55 : 1 }}>
+                          <span className={`section-check${selezionato ? ' is-checked' : ''}`}>{selezionato ? '✓' : ''}</span>
+                          <span className="section-row-text">{elemento.testo}</span>
+                          {presente ? <small>già presente</small> : <span />}
+                        </div>
+                      )
+                    })}
+                  </div>
+                </>
+              ) : null}
+              <div className="section-inline-actions" style={{ marginTop: 12 }}>
+                <button className="section-primary" disabled={selezionati.length === 0} onClick={importaElementi}>Aggiungi{selezionati.length ? ` (${selezionati.length})` : ''}</button>
+                <button className="section-secondary" onClick={chiudiPannello}>Annulla</button>
               </div>
-            )
-          })}
-        </div>
-
-        {/* ── Pannello "Copia da altro viaggio" ── */}
-        {altriViaggi.length > 0 && (
-          <div style={{ marginTop: 24 }}>
-            {!pannelloCopia ? (
-              <button
-                onClick={() => setPannelloCopia(true)}
-                style={{
-                  width: '100%', background: 'none', border: `1.5px dashed ${C_BORDO}`,
-                  borderRadius: 14, padding: '12px 0', fontSize: 14,
-                  fontFamily: 'Nunito', fontWeight: 700, color: C_ACCENTO, cursor: 'pointer',
-                }}
-              >+ Copia elementi da un altro viaggio</button>
-            ) : (
-              <div style={{ background: C_SFONDO_INPUT, borderRadius: 16, padding: 16 }}>
-                <div style={{ fontSize: 14, fontFamily: 'Nunito', fontWeight: 800, color: C_TESTO, marginBottom: 12 }}>
-                  Copia elementi da...
-                </div>
-
-                {/* Selezione viaggio sorgente */}
-                <select
-                  value={viaggioSorgente}
-                  onChange={e => setViaggioSorgente(e.target.value)}
-                  style={{
-                    width: '100%', padding: '9px 12px', borderRadius: 10,
-                    border: `1px solid ${C_BORDO}`, fontSize: 14, fontFamily: 'Nunito',
-                    marginBottom: 12, background: '#fff', color: C_TESTO,
-                  }}
-                >
-                  <option value="">Scegli un viaggio...</option>
-                  {altriViaggi.map(v => <option key={v.id} value={v.id}>{v.nome}</option>)}
-                </select>
-
-                {/* Lista elementi selezionabili del viaggio sorgente */}
-                {elementiSorgente.length > 0 && (
-                  <>
-                    <button
-                      onClick={selezionaTutti}
-                      style={{ background: 'none', border: 'none', fontSize: 13, fontFamily: 'Nunito', fontWeight: 700, color: C_ACCENTO, cursor: 'pointer', padding: '0 0 8px 0' }}
-                    >
-                      {selezionati.length === elementiSorgente.length ? 'Deseleziona tutti' : 'Seleziona tutti'}
-                    </button>
-
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 12 }}>
-                      {elementiSorgente.map(el => {
-                        const isSelected = selezionati.includes(el.id)
-                        const giàPresente = elementi.some(e => normalizza(e.testo) === normalizza(el.testo))
-                        return (
-                          <div
-                            key={el.id}
-                            onClick={() => !giàPresente && toggleSelezionato(el.id)}
-                            style={{
-                              display: 'flex', alignItems: 'center', gap: 8,
-                              background: giàPresente ? '#f0f0f0' : (isSelected ? '#d8f0f5' : '#fff'),
-                              padding: '8px 12px', borderRadius: 10,
-                              border: isSelected ? `1.5px solid ${C_ACCENTO}` : `1px solid ${C_BORDO}`,
-                              cursor: giàPresente ? 'default' : 'pointer',
-                              opacity: giàPresente ? 0.5 : 1,
-                            }}
-                          >
-                            {/* Mini-checkbox selezione */}
-                            <div style={{
-                              width: 18, height: 18, borderRadius: 4,
-                              border: `2px solid ${C_ACCENTO}`,
-                              background: isSelected ? C_ACCENTO : 'transparent',
-                              display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-                            }}>
-                              {isSelected && <span style={{ color: 'white', fontSize: 11 }}>✓</span>}
-                            </div>
-                            <span style={{ flex: 1, fontSize: 14, fontFamily: 'Nunito', fontWeight: 600, color: C_TESTO }}>
-                              {el.testo}
-                            </span>
-                            {giàPresente && <span style={{ fontSize: 11, color: '#aaa', fontFamily: 'Nunito' }}>già presente</span>}
-                          </div>
-                        )
-                      })}
-                    </div>
-                  </>
-                )}
-
-                {viaggioSorgente && elementiSorgente.length === 0 && (
-                  <p style={{ fontSize: 13, color: '#888', fontFamily: 'Nunito', textAlign: 'center', marginBottom: 12 }}>
-                    Questo viaggio non ha elementi
-                  </p>
-                )}
-
-                {/* Bottoni azione */}
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button
-                    onClick={importaElementi}
-                    disabled={selezionati.length === 0}
-                    style={{
-                      flex: 1, border: 'none', borderRadius: 10, padding: '9px 0',
-                      fontSize: 14, fontFamily: 'Nunito', fontWeight: 700, color: 'white',
-                      background: selezionati.length > 0 ? C_ACCENTO : '#ccc',
-                      cursor: selezionati.length > 0 ? 'pointer' : 'default',
-                    }}
-                  >
-                    Aggiungi {selezionati.length > 0 ? `(${selezionati.length})` : ''}
-                  </button>
-                  <button
-                    onClick={chiudiPannello}
-                    style={{
-                      background: 'none', border: `1px solid ${C_BORDO}`, borderRadius: 10,
-                      padding: '9px 16px', fontSize: 14, fontFamily: 'Nunito',
-                      fontWeight: 700, color: C_TESTO, cursor: 'pointer',
-                    }}
-                  >Annulla</button>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
+            </div>
+          </>
+        ) : null}
       </div>
     )
   }
 
-  // ─── SCHERMATA LISTA VIAGGI ────────────────────────────────────────────────────
   return (
-    <div style={{ padding: '0 10px', background: '#fff', minHeight: '100vh', fontFamily: 'Nunito' }}>
-      <div style={{ paddingTop: 10 }}>
-
-      {/* ── Barra di input ── */}
-      <div style={{
-        display: 'flex', gap: 8, marginBottom: 14,
-        background: C_SFONDO_INPUT, padding: '6px 10px',
-        borderRadius: 15, boxShadow: '0 4px 12px rgba(0,0,0,0.05)',
-      }}>
-        <input
-          value={nomeViaggio}
-          onChange={e => setNomeViaggio(e.target.value)}
-          onKeyDown={e => e.key === 'Enter' && aggiungiViaggio()}
-          placeholder="Dove vai? ✈️"
-          style={{ flex: 1, border: 'none', outline: 'none', fontSize: 15, fontFamily: 'Nunito', background: 'transparent' }}
-        />
-        <button
-          onClick={aggiungiViaggio}
-          style={{ background: C_ACCENTO, border: 'none', color: 'white', width: 32, height: 32, borderRadius: 8, fontSize: 20, cursor: 'pointer' }}
-        >+</button>
+    <div className="section-screen" style={tema}>
+      <div className="section-inputbar">
+        <input value={nomeViaggio} onChange={evento => setNomeViaggio(evento.target.value)} onKeyDown={evento => evento.key === 'Enter' && aggiungiViaggio()} placeholder="Dove vai? ✈️" aria-label="Nuovo viaggio" />
+        <button className="section-plus" onClick={aggiungiViaggio} aria-label="Aggiungi viaggio">+</button>
       </div>
-
-      {viaggi.length === 0 && (
-        <p style={{ textAlign: 'center', color: '#888', marginTop: 40, fontFamily: 'Nunito' }}>
-          Nessun viaggio pianificato 🎒
-        </p>
-      )}
-
-      {/* ── Lista viaggi ── */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        {viaggi.map(v => (
-          <div
-            key={v.id}
-            onClick={() => setViaggioAperto(v)}
-            style={{
-              display: 'flex', alignItems: 'center', padding: '14px 16px',
-              background: '#fff', borderRadius: 16,
-              border: `1px solid ${C_BORDO}`,
-              cursor: 'pointer', boxShadow: '0 2px 8px rgba(0,0,0,0.03)',
-            }}
-          >
-            {/* Icona valigia */}
-            <div style={{ width: 42, height: 42, borderRadius: 12, background: C_SFONDO_INPUT, display: 'flex', alignItems: 'center', justifyContent: 'center', marginRight: 14, flexShrink: 0 }}>
-              <svg width="44" height="44" viewBox="0 0 48 48" fill="none">
-                <path d="M12 18a6 6 0 0 1 6-6h12a6 6 0 0 1 6 6v20a4 4 0 0 1-4 4H16a4 4 0 0 1-4-4V18z" fill={C_ACCENTO} />
-                <path d="M19 12V9a3 3 0 0 1 3-3h4a3 3 0 0 1 3 3v3" stroke={C_TESTO} strokeWidth="3" strokeLinecap="round" />
-                <path d="M18 28h12a3 3 0 0 1 3 3v7a2 2 0 0 1-2 2H20a2 2 0 0 1-2-2v-7a3 3 0 0 1 3-3z" fill="#4a9aaa" opacity="0.8" />
-                <line x1="18" y1="28" x2="30" y2="28" stroke="#eef8fa" strokeWidth="2" strokeLinecap="round" />
-                <rect x="12" y="22" width="3" height="10" rx="1.5" fill={C_TESTO} />
-                <rect x="33" y="22" width="3" height="10" rx="1.5" fill={C_TESTO} />
-              </svg>
-            </div>
-
-            <div style={{ flex: 1 }}>
-              <div style={{ fontWeight: 800, fontSize: 15, color: C_TESTO, fontFamily: 'Nunito' }}>{v.nome}</div>
-            </div>
-
-            {/* Elimina */}
-            <button
-              onClick={e => { e.stopPropagation(); eliminaViaggio(v.id) }}
-              style={{ background: 'none', border: 'none', cursor: 'pointer', opacity: 0.35, fontSize: 18 }}
-            >🗑️</button>
+      <div className="section-list" style={{ gap: 9 }}>
+        {viaggiOrdinati.map(viaggio => (
+          <div key={viaggio.id} className="section-row" style={{ gridTemplateColumns: '42px minmax(0,1fr) auto', minHeight: 62, padding: '9px 12px', cursor: 'pointer' }} onClick={() => { setElementi([]); chiudiPannello(); onApriViaggio(viaggio.id) }}>
+            <span style={{ display: 'grid', placeItems: 'center', width: 42, height: 42, borderRadius: 12, background: '#bee1e6' }}><IconaValigia /></span>
+            <span className="section-row-text">{viaggio.nome}</span>
+            <button className="section-icon-button" onClick={evento => { evento.stopPropagation(); deleteDoc(doc(db, 'viaggi', viaggio.id)) }} aria-label={`Elimina ${viaggio.nome}`}>🗑️</button>
           </div>
         ))}
       </div>
-    </div>
+      {viaggi.length === 0 ? <p className="section-empty">Nessun viaggio pianificato 🎒</p> : null}
     </div>
   )
 }
