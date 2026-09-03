@@ -27,3 +27,14 @@ export function contenutoDaNota(nota = {}) {
 export function testoDaContenuto(contenuto) {
   return (contenuto?.righe || []).map(riga => riga.testo).join('\n')
 }
+
+export function testoNotaSemplice(nota = {}) {
+  return testoDaContenuto(contenutoDaNota(nota))
+}
+
+export function primaRigaNota(nota = {}) {
+  return testoNotaSemplice(nota)
+    .split('\n')
+    .map(riga => riga.trim())
+    .find(Boolean) || ''
+}

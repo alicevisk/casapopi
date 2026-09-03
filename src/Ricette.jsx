@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { addDoc, collection, collectionGroup, deleteDoc, doc, onSnapshot, updateDoc } from 'firebase/firestore'
 import { db } from './firebase'
 import ConfermaCancella from './ConfermaCancella'
-import { ordinaPerTitolo } from './utils/liste'
+import { coloreCategoria as trovaColoreCategoria, ordinaPerTitolo } from './utils/liste'
 
 const tema = {
   '--section-soft': '#fff1e6',
@@ -13,11 +13,33 @@ const tema = {
   '--section-muted': '#a07848',
 }
 
+const PALETTE = [
+  { bg: '#fde2e4', color: '#7a3045' },
+  { bg: '#bee1e6', color: '#1a5a6a' },
+  { bg: '#dfe7fd', color: '#2a3a7a' },
+  { bg: '#fff1e6', color: '#7a4a20' },
+  { bg: '#fad2e1', color: '#7a2a55' },
+  { bg: '#e2ece9', color: '#2a5a48' },
+]
+
 const categoriaEffettiva = (ricetta) => Object.hasOwn(ricetta, 'categoriaId')
   ? ricetta.categoriaId
   : ricetta.categoriaPercorsoId
 
 const linkNavigabile = (link) => link?.startsWith('www.') ? `https://${link}` : link
+
+function DettagliRicetta({ ricetta, onModifica, onElimina }) {
+  return (
+    <div className="section-recipe-details">
+      {ricetta.nota ? <p>{ricetta.nota}</p> : null}
+      <div className="section-inline-actions">
+        {ricetta.link ? <a className="section-primary section-recipe-link" href={linkNavigabile(ricetta.link)} target="_blank" rel="noreferrer">Apri link</a> : null}
+        <button className="section-secondary" onClick={() => onModifica(ricetta)}>Modifica</button>
+        <button className="section-danger" onClick={() => onElimina(ricetta)}>Elimina</button>
+      </div>
+    </div>
+  )
+}
 
 function ModalRicetta({ categorie, ricetta, onSalva, onChiudi }) {
   const [titolo, setTitolo] = useState(ricetta?.titolo || '')
@@ -91,6 +113,7 @@ function Ricette() {
   }), [])
 
   const nomeCategoria = (id) => categorie.find(categoria => categoria.id === id)?.nome || 'Senza categoria'
+  const coloreCategoria = (id) => trovaColoreCategoria(categorie, id, PALETTE) || { bg: '#f1eee9', color: '#786e65' }
 
   const salvaRicetta = async (dati) => {
     const payload = {
@@ -110,7 +133,7 @@ function Ricette() {
     const nome = nuovaCategoria.trim()
     if (!nome) return
     const esiste = categorie.some(categoria => categoria.nome.localeCompare(nome, 'it', { sensitivity: 'base' }) === 0)
-    if (!esiste) await addDoc(collection(db, 'categorie-ricette'), { nome, creatoIl: Date.now() })
+    if (!esiste) await addDoc(collection(db, 'categorie-ricette'), { nome, colore: PALETTE[categorie.length % PALETTE.length], creatoIl: Date.now() })
     setNuovaCategoria('')
   }
 
@@ -141,18 +164,29 @@ function Ricette() {
   return (
     <div className="section-screen" style={tema}>
       {settimanali.length > 0 ? (
-        <section style={{ marginBottom: 13, padding: 12, border: '1px solid #edc49f', borderRadius: 15, background: '#fff9f4' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, marginBottom: 8, fontSize: 13, fontWeight: 900 }}>
+        <section className="section-week-box">
+          <div className="section-week-heading">
             <span>🍽️ Questa settimana</span>
-            <span style={{ color: '#a07848', fontSize: 11 }}>{settimanali.length}</span>
+            <span>{settimanali.length}</span>
           </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-            {settimanali.map(ricetta => (
-              <span key={`${ricetta.ref.path}-settimana`} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '5px 7px 5px 10px', borderRadius: 999, color: '#7a4a20', background: '#fff1e6', fontSize: 12, fontWeight: 800 }}>
-                {ricetta.titolo}
-                <button onClick={() => updateDoc(ricetta.ref, { questaSettimana: false })} aria-label={`Togli ${ricetta.titolo} da questa settimana`} style={{ width: 20, height: 20, border: 0, borderRadius: '50%', color: '#a8612a', background: '#f5d7bd', cursor: 'pointer' }}>×</button>
-              </span>
-            ))}
+          <div className="section-week-list">
+            {settimanali.map(ricetta => {
+              const categoriaId = categoriaEffettiva(ricetta)
+              const colore = coloreCategoria(categoriaId)
+              const aperta = ricettaEspansa === `settimana:${ricetta.ref.path}`
+              return (
+                <article key={`${ricetta.ref.path}-settimana`} className="section-week-item">
+                  <div className="section-week-row">
+                    <button className="section-week-open" onClick={() => setRicettaEspansa(aperta ? null : `settimana:${ricetta.ref.path}`)} aria-expanded={aperta}>
+                      <strong>{ricetta.titolo}</strong>
+                      <span className="section-category-label" style={{ color: colore.color, background: colore.bg }}>{nomeCategoria(categoriaId)}</span>
+                    </button>
+                    <button className="section-week-remove" onClick={() => updateDoc(ricetta.ref, { questaSettimana: false })} aria-label={`Togli ${ricetta.titolo} da questa settimana`}>×</button>
+                  </div>
+                  {aperta ? <DettagliRicetta ricetta={ricetta} onModifica={setRicettaInModifica} onElimina={setRicettaDaEliminare} /> : null}
+                </article>
+              )
+            })}
           </div>
         </section>
       ) : null}
@@ -165,7 +199,10 @@ function Ricette() {
 
       <div className="section-pills">
         <button className={`section-pill${filtro === null ? ' is-active' : ''}`} onClick={() => setFiltro(null)}>Tutte</button>
-        {categorie.map(categoria => <button key={categoria.id} className={`section-pill${filtro === categoria.id ? ' is-active' : ''}`} onClick={() => setFiltro(filtro === categoria.id ? null : categoria.id)}>{categoria.nome}</button>)}
+        {categorie.map(categoria => {
+          const colore = coloreCategoria(categoria.id)
+          return <button key={categoria.id} className="section-pill" style={{ color: colore.color, background: colore.bg, boxShadow: filtro === categoria.id ? `inset 0 0 0 2px ${colore.color}` : 'none' }} onClick={() => setFiltro(filtro === categoria.id ? null : categoria.id)}>{categoria.nome}</button>
+        })}
         {ricette.some(ricetta => !categoriaEffettiva(ricetta)) ? <button className={`section-pill${filtro === 'senza-categoria' ? ' is-active' : ''}`} onClick={() => setFiltro(filtro === 'senza-categoria' ? null : 'senza-categoria')}>Senza categoria</button> : null}
       </div>
 
@@ -173,26 +210,19 @@ function Ricette() {
         {ricetteFiltrate.map(ricetta => {
           const aperta = ricettaEspansa === ricetta.ref.path
           const categoriaId = categoriaEffettiva(ricetta)
+          const colore = coloreCategoria(categoriaId)
           return (
             <article key={ricetta.ref.path} style={{ padding: '11px 12px', border: '1px solid rgba(209,136,72,.28)', borderRadius: 13, background: '#fff', boxShadow: '0 2px 8px rgba(0,0,0,.03)' }}>
               <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', gap: 10, alignItems: 'start' }}>
-                <button onClick={() => setRicettaEspansa(aperta ? null : ricetta.ref.path)} style={{ minWidth: 0, padding: 0, border: 0, color: '#5a3010', background: 'transparent', textAlign: 'left', cursor: 'pointer' }}>
+                <button onClick={() => setRicettaEspansa(aperta ? null : ricetta.ref.path)} aria-expanded={aperta} style={{ minWidth: 0, padding: 0, border: 0, color: '#5a3010', background: 'transparent', textAlign: 'left', cursor: 'pointer' }}>
                   <strong style={{ display: 'block', fontSize: 15 }}>{ricetta.titolo}</strong>
-                  {ricetta.nota ? <span style={{ display: 'block', marginTop: 3, color: '#80634f', fontSize: 12, lineHeight: 1.35 }}>{ricetta.nota.length > 100 && !aperta ? `${ricetta.nota.slice(0, 100)}…` : ricetta.nota}</span> : null}
-                  <span style={{ display: 'inline-flex', marginTop: 7, padding: '3px 8px', borderRadius: 999, color: '#7a4a20', background: '#fff1e6', fontSize: 10, fontWeight: 900 }}>{nomeCategoria(categoriaId)}</span>
+                  <span className="section-category-label" style={{ marginTop: 7, color: colore.color, background: colore.bg }}>{nomeCategoria(categoriaId)}</span>
                 </button>
-                <label style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3, color: '#8a786a', fontSize: 9, fontWeight: 800, cursor: 'pointer' }}>
-                  <input type="checkbox" checked={Boolean(ricetta.questaSettimana)} onChange={evento => updateDoc(ricetta.ref, { questaSettimana: evento.target.checked })} style={{ width: 20, height: 20, accentColor: '#d18848' }} />
-                  Settimana
+                <label className="section-week-check">
+                  <input type="checkbox" checked={Boolean(ricetta.questaSettimana)} onChange={evento => updateDoc(ricetta.ref, { questaSettimana: evento.target.checked })} aria-label={`${ricetta.questaSettimana ? 'Togli' : 'Aggiungi'} ${ricetta.titolo} ${ricetta.questaSettimana ? 'da' : 'a'} questa settimana`} />
                 </label>
               </div>
-              {aperta ? (
-                <div className="section-inline-actions" style={{ marginTop: 10, paddingTop: 9, borderTop: '1px solid #fff1e6' }}>
-                  {ricetta.link ? <a className="section-primary" style={{ display: 'grid', placeItems: 'center', minHeight: 36, padding: 7, textDecoration: 'none' }} href={linkNavigabile(ricetta.link)} target="_blank" rel="noreferrer">Apri link</a> : null}
-                  <button className="section-secondary" onClick={() => setRicettaInModifica(ricetta)}>Modifica</button>
-                  <button className="section-danger" onClick={() => setRicettaDaEliminare(ricetta)}>Elimina</button>
-                </div>
-              ) : null}
+              {aperta ? <DettagliRicetta ricetta={ricetta} onModifica={setRicettaInModifica} onElimina={setRicettaDaEliminare} /> : null}
             </article>
           )
         })}

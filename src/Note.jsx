@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { addDoc, collection, deleteDoc, doc, onSnapshot, updateDoc } from 'firebase/firestore'
 import { db } from './firebase'
 import ConfermaCancella from './ConfermaCancella'
-import { contenutoDaNota, creaContenuto, testoDaContenuto } from './utils/contenuti'
+import { primaRigaNota, testoNotaSemplice } from './utils/contenuti'
 import { ordinaPerCreazioneDesc, ordinaPerTitolo } from './utils/liste'
 
 const tema = {
@@ -43,47 +43,20 @@ const formattaData = (nota) => {
   return new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'short' }).format(new Date(millisecondi))
 }
 
-function AnteprimaContenuto({ nota, onToggleRiga }) {
-  const contenuto = contenutoDaNota(nota)
-  const righe = contenuto.righe.filter(riga => riga.testo.trim()).slice(0, 3)
-
-  if (contenuto.formato === 'testo') {
-    const anteprima = testoDaContenuto(contenuto).trim()
-    return anteprima ? <p style={{ margin: '4px 0 0', color: '#68729d', fontSize: 12, lineHeight: 1.4 }}>{anteprima.length > 145 ? `${anteprima.slice(0, 145)}…` : anteprima}</p> : null
-  }
-
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 7 }}>
-      {righe.map((riga, indice) => (
-        <div key={`${riga.testo}-${indice}`} style={{ display: 'flex', alignItems: 'center', gap: 7, color: riga.fatto ? '#9aa0ba' : '#59638e', fontSize: 12, textDecoration: riga.fatto ? 'line-through' : 'none' }}>
-          {contenuto.formato === 'checklist' ? (
-            <button className={`section-check${riga.fatto ? ' is-checked' : ''}`} style={{ width: 17, height: 17, borderRadius: 5, fontSize: 10 }} onClick={evento => { evento.stopPropagation(); onToggleRiga(indice) }} aria-label={`${riga.fatto ? 'Deseleziona' : 'Seleziona'} ${riga.testo}`}>{riga.fatto ? '✓' : ''}</button>
-          ) : <span style={{ width: 17, textAlign: 'center', fontWeight: 900 }}>•</span>}
-          <span>{riga.testo}</span>
-        </div>
-      ))}
-    </div>
-  )
+function AnteprimaContenuto({ nota }) {
+  const anteprima = primaRigaNota(nota)
+  return anteprima ? <p className="section-note-preview">{anteprima}</p> : null
 }
 
 function EditorNota({ nota, categorie, onSalva, onChiudi, onElimina }) {
-  const iniziale = contenutoDaNota(nota || {})
   const [titolo, setTitolo] = useState(nota?.titolo || '')
-  const [testo, setTesto] = useState(testoDaContenuto(iniziale))
-  const [formato, setFormato] = useState(iniziale.formato)
+  const [testo, setTesto] = useState(testoNotaSemplice(nota || {}))
   const [etichetta, setEtichetta] = useState(nota?.etichetta || '')
   const [menuAperto, setMenuAperto] = useState(false)
 
   const salva = () => {
     if (!titolo.trim() && !testo.trim()) return
-    const contenuto = creaContenuto(testo, formato)
-    if (formato === 'checklist') {
-      contenuto.righe = contenuto.righe.map((riga, indice) => ({
-        ...riga,
-        fatto: iniziale.righe[indice]?.testo === riga.testo ? iniziale.righe[indice].fatto : false,
-      }))
-    }
-    onSalva({ titolo: titolo.trim() || null, testo, contenuto, etichetta: etichetta || null })
+    onSalva({ titolo: titolo.trim() || null, testo, contenuto: null, etichetta: etichetta || null })
   }
 
   return (
@@ -101,16 +74,7 @@ function EditorNota({ nota, categorie, onSalva, onChiudi, onElimina }) {
         ) : null}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
           <input className="section-field" autoFocus value={titolo} onChange={evento => setTitolo(evento.target.value)} placeholder="Titolo" />
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 6 }} aria-label="Formato della nota">
-            {[
-              ['testo', 'Testo'],
-              ['elenco', '• Elenco'],
-              ['checklist', '☑ Checklist'],
-            ].map(([valore, etichettaFormato]) => (
-              <button key={valore} className={formato === valore ? 'section-primary' : 'section-secondary'} onClick={() => setFormato(valore)}>{etichettaFormato}</button>
-            ))}
-          </div>
-          <textarea className="section-field" rows="8" value={testo} onChange={evento => setTesto(evento.target.value)} placeholder={formato === 'testo' ? 'Scrivi la nota…' : 'Una voce per riga…'} />
+          <textarea className="section-field" rows="8" value={testo} onChange={evento => setTesto(evento.target.value)} placeholder="Scrivi la nota…" />
           <select className="section-field" value={etichetta} onChange={evento => setEtichetta(evento.target.value)} aria-label="Categoria">
             <option value="">Senza categoria</option>
             {categorie.map(categoria => <option key={categoria.id} value={categoria.nome}>{categoria.nome}</option>)}
@@ -153,15 +117,6 @@ function Note() {
     setEditor(undefined)
   }
 
-  const toggleRiga = async (nota, indiceVisibile) => {
-    const contenuto = contenutoDaNota(nota)
-    const indiciNonVuoti = contenuto.righe.map((riga, indice) => riga.testo.trim() ? indice : -1).filter(indice => indice >= 0)
-    const indice = indiciNonVuoti[indiceVisibile]
-    if (indice === undefined) return
-    contenuto.righe[indice] = { ...contenuto.righe[indice], fatto: !contenuto.righe[indice].fatto }
-    await updateDoc(doc(db, 'note', nota.id), { contenuto })
-  }
-
   const aggiungiCategoria = async () => {
     const nome = nuovaCategoria.trim()
     if (!nome) return
@@ -187,7 +142,7 @@ function Note() {
 
   const cerca = ricerca.trim().toLocaleLowerCase('it')
   const noteFiltrate = note.filter(nota => {
-    const contenuto = `${nota.titolo || ''} ${testoDaContenuto(contenutoDaNota(nota))}`.toLocaleLowerCase('it')
+    const contenuto = `${nota.titolo || ''} ${testoNotaSemplice(nota)}`.toLocaleLowerCase('it')
     return (filtro ? nota.etichetta === filtro : true) && (!cerca || contenuto.includes(cerca))
   })
 
@@ -196,27 +151,27 @@ function Note() {
       <div className="section-toolbar">
         <label className="section-search"><span aria-hidden="true">⌕</span><input value={ricerca} onChange={evento => setRicerca(evento.target.value)} placeholder="Cerca nella bacheca…" /></label>
         <button className="section-plus" onClick={() => setEditor(null)} aria-label="Aggiungi nota">+</button>
-        <button className="section-menu-button" onClick={() => setGestioneCategorie(true)} aria-label="Gestisci categorie">•••</button>
       </div>
 
       <div className="section-pills">
         <button className={`section-pill${filtro === null ? ' is-active' : ''}`} onClick={() => setFiltro(null)}>Tutte</button>
         {categorie.map(categoria => <button key={categoria.id} className={`section-pill${filtro === categoria.nome ? ' is-active' : ''}`} onClick={() => setFiltro(filtro === categoria.nome ? null : categoria.nome)}>{categoria.nome}</button>)}
+        <button className="section-menu-button section-category-menu" onClick={() => setGestioneCategorie(true)} aria-label="Gestisci categorie">•••</button>
       </div>
 
       <div className="section-list" style={{ gap: 9 }}>
         {noteFiltrate.map(nota => {
           const colore = coloreCategoria(nota.etichetta)
           return (
-            <article key={nota.id} onClick={() => setEditor(nota)} style={{ padding: '11px 12px', border: '1px solid #dde2f6', borderRadius: 15, background: '#fff', boxShadow: '0 2px 8px rgba(42,58,122,.04)', cursor: 'pointer' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '34px minmax(0,1fr)', gap: 10 }}>
+            <article key={nota.id} className="section-note-card" onClick={() => setEditor(nota)}>
+              <div className="section-note-main">
                 <span style={{ display: 'grid', placeItems: 'center', width: 34, height: 34, borderRadius: 10, background: '#dfe7fd' }}><IconaNota /></span>
                 <div style={{ minWidth: 0 }}>
-                  <strong style={{ display: 'block', color: '#2a3a7a', fontSize: 15 }}>{nota.titolo || 'Senza titolo'}</strong>
-                  <AnteprimaContenuto nota={nota} onToggleRiga={indice => toggleRiga(nota, indice)} />
+                  <strong className="section-note-title">{nota.titolo || 'Senza titolo'}</strong>
+                  <AnteprimaContenuto nota={nota} />
                 </div>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 9, paddingLeft: 44 }}>
+              <div className="section-note-meta">
                 {nota.etichetta ? <span style={{ padding: '3px 8px', borderRadius: 999, color: colore.color, background: colore.bg, fontSize: 10, fontWeight: 800 }}>{nota.etichetta}</span> : <span />}
                 <span style={{ color: '#8d94b3', fontSize: 10 }}>{formattaData(nota)}</span>
               </div>

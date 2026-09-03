@@ -128,7 +128,6 @@ function Casa() {
           <input value={nuovoTesto} onChange={evento => setNuovoTesto(evento.target.value)} onKeyDown={evento => evento.key === 'Enter' && avviaNuovoLavoro()} placeholder="Cosa devi fare? 🏡" aria-label="Nuova attività" />
           <button className="section-plus" onClick={avviaNuovoLavoro} aria-label="Aggiungi attività">+</button>
         </div>
-        <button className="section-menu-button" onClick={() => setGestioneCategorie(attiva => !attiva)} aria-pressed={gestioneCategorie} aria-label="Gestisci categorie">•••</button>
       </div>
 
       <div className="section-pills">
@@ -136,13 +135,9 @@ function Casa() {
         {categorie.map(categoria => {
           const attiva = filtro === categoria.nome
           const colore = coloreCategoria(categoria.nome)
-          return (
-            <span key={categoria.id} style={{ position: 'relative', display: 'inline-flex' }}>
-              <button className="section-pill" style={attiva ? { paddingRight: gestioneCategorie ? 28 : 12, color: colore.color, background: colore.bg } : { paddingRight: gestioneCategorie ? 28 : 12 }} onClick={() => setFiltro(attiva ? null : categoria.nome)}>{categoria.nome}</button>
-              {gestioneCategorie ? <button onClick={() => setCategoriaDaEliminare(categoria)} aria-label={`Elimina categoria ${categoria.nome}`} style={{ position: 'absolute', top: 2, right: 5, width: 24, height: 24, border: 0, color: colore.color, background: 'transparent', fontSize: 16, fontWeight: 900, cursor: 'pointer' }}>×</button> : null}
-            </span>
-          )
+          return <button key={categoria.id} className="section-pill" style={attiva ? { color: colore.color, background: colore.bg } : undefined} onClick={() => setFiltro(attiva ? null : categoria.nome)}>{categoria.nome}</button>
         })}
+        <button className="section-menu-button section-category-menu" onClick={() => setGestioneCategorie(true)} aria-label="Gestisci categorie">•••</button>
       </div>
 
       {testoInAttesa ? (
@@ -187,6 +182,28 @@ function Casa() {
       ) : null}
 
       {lavori.length === 0 ? <p className="section-empty">Nessuna attività in lista 🌿</p> : null}
+
+      {gestioneCategorie ? (
+        <>
+          <div className="section-modal-backdrop" onClick={() => setGestioneCategorie(false)} />
+          <div className="section-modal" style={tema} role="dialog" aria-modal="true" aria-label="Gestisci categorie Casa">
+            <h3 className="section-title" style={{ marginBottom: 12 }}>Categorie</h3>
+            <div className="section-inline-actions" style={{ marginBottom: 12 }}>
+              <input className="section-field" value={nuovaCatNome} onChange={evento => setNuovaCatNome(evento.target.value)} onKeyDown={evento => evento.key === 'Enter' && aggiungiNuovaCategoria()} placeholder="Nuova categoria…" />
+              <button className="section-primary" style={{ flex: '0 0 42px' }} onClick={aggiungiNuovaCategoria}>+</button>
+            </div>
+            <div className="section-list">
+              {categorie.map(categoria => (
+                <div key={categoria.id} className="section-row" style={{ gridTemplateColumns: 'minmax(0,1fr) auto' }}>
+                  <span className="section-row-text">{categoria.nome}</span>
+                  <button className="section-icon-button" onClick={() => { setGestioneCategorie(false); setCategoriaDaEliminare(categoria) }} aria-label={`Elimina categoria ${categoria.nome}`}>🗑️</button>
+                </div>
+              ))}
+            </div>
+            <button className="section-secondary" style={{ width: '100%', marginTop: 12 }} onClick={() => setGestioneCategorie(false)}>Chiudi</button>
+          </div>
+        </>
+      ) : null}
 
       {categoriaDaEliminare ? <ConfermaCancella messaggio={`Eliminare "${categoriaDaEliminare.nome}"? Le attività collegate resteranno senza categoria.`} onConferma={confermaEliminaCategoria} onAnnulla={() => setCategoriaDaEliminare(null)} /> : null}
       {lavoroDaEliminare ? <ConfermaCancella messaggio={`Eliminare definitivamente "${lavoroDaEliminare.testo}"?`} onConferma={confermaEliminaLavoro} onAnnulla={() => setLavoroDaEliminare(null)} /> : null}
