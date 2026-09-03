@@ -24,6 +24,16 @@ allprojects {
     }
 }
 
+// Alcuni plugin Cordova fissano ancora compileSdk a una versione precedente.
+// Li allineiamo al valore dell'app senza modificare i file dentro node_modules.
+subprojects {
+    afterEvaluate { subproject ->
+        if (subproject.hasProperty('android')) {
+            subproject.android.compileSdkVersion rootProject.ext.compileSdkVersion
+        }
+    }
+}
+
 task clean(type: Delete) {
     delete rootProject.buildDir
 }
