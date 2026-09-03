@@ -2,7 +2,6 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import {
-  coloreCategoria,
   dividiChecklist,
   ordinaChecklist,
   ordinaPerCreazioneDesc,
@@ -73,18 +72,4 @@ test('ordina dal più recente supportando numeri e Timestamp Firestore', () => {
     ordinaPerCreazioneDesc(elementi).map(elemento => elemento.id),
     ['nuovo', 'medio', 'vecchio', 'senza-data'],
   )
-})
-
-test('usa il colore salvato della categoria e assegna un fallback stabile alle precedenti', () => {
-  const palette = [
-    { bg: '#rosa', color: '#rosso' },
-    { bg: '#azzurro', color: '#blu' },
-  ]
-  const categorie = [
-    { id: 'dolci', nome: 'Dolci', colore: { bg: '#crema', color: '#marrone' } },
-    { id: 'primi', nome: 'Primi' },
-  ]
-
-  assert.deepEqual(coloreCategoria(categorie, 'dolci', palette), { bg: '#crema', color: '#marrone' })
-  assert.deepEqual(coloreCategoria(categorie, 'primi', palette), { bg: '#azzurro', color: '#blu' })
 })

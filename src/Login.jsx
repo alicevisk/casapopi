@@ -105,7 +105,7 @@ function Login() {
       </div>
       
       <p style={{ marginTop: 30, fontSize: 12, color: '#ccc', fontWeight: 600 }}>
-        VERSIONE 2.0 • 2026
+        VERSIONE 2.2 • 2026
       </p>
     </div>
   )

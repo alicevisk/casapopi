@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { addDoc, collection, collectionGroup, deleteDoc, doc, onSnapshot, updateDoc } from 'firebase/firestore'
 import { db } from './firebase'
 import ConfermaCancella from './ConfermaCancella'
-import { coloreCategoria as trovaColoreCategoria, ordinaPerTitolo } from './utils/liste'
+import { ordinaPerTitolo } from './utils/liste'
 
 const tema = {
   '--section-soft': '#fff1e6',
@@ -12,15 +12,6 @@ const tema = {
   '--section-ink': '#5a3010',
   '--section-muted': '#a07848',
 }
-
-const PALETTE = [
-  { bg: '#fde2e4', color: '#7a3045' },
-  { bg: '#bee1e6', color: '#1a5a6a' },
-  { bg: '#dfe7fd', color: '#2a3a7a' },
-  { bg: '#fff1e6', color: '#7a4a20' },
-  { bg: '#fad2e1', color: '#7a2a55' },
-  { bg: '#e2ece9', color: '#2a5a48' },
-]
 
 const categoriaEffettiva = (ricetta) => Object.hasOwn(ricetta, 'categoriaId')
   ? ricetta.categoriaId
@@ -112,9 +103,6 @@ function Ricette() {
     })))
   }), [])
 
-  const nomeCategoria = (id) => categorie.find(categoria => categoria.id === id)?.nome || 'Senza categoria'
-  const coloreCategoria = (id) => trovaColoreCategoria(categorie, id, PALETTE) || { bg: '#f1eee9', color: '#786e65' }
-
   const salvaRicetta = async (dati) => {
     const payload = {
       ...dati,
@@ -133,7 +121,7 @@ function Ricette() {
     const nome = nuovaCategoria.trim()
     if (!nome) return
     const esiste = categorie.some(categoria => categoria.nome.localeCompare(nome, 'it', { sensitivity: 'base' }) === 0)
-    if (!esiste) await addDoc(collection(db, 'categorie-ricette'), { nome, colore: PALETTE[categorie.length % PALETTE.length], creatoIl: Date.now() })
+    if (!esiste) await addDoc(collection(db, 'categorie-ricette'), { nome, creatoIl: Date.now() })
     setNuovaCategoria('')
   }
 
@@ -171,15 +159,12 @@ function Ricette() {
           </div>
           <div className="section-week-list">
             {settimanali.map(ricetta => {
-              const categoriaId = categoriaEffettiva(ricetta)
-              const colore = coloreCategoria(categoriaId)
               const aperta = ricettaEspansa === `settimana:${ricetta.ref.path}`
               return (
                 <article key={`${ricetta.ref.path}-settimana`} className="section-week-item">
                   <div className="section-week-row">
                     <button className="section-week-open" onClick={() => setRicettaEspansa(aperta ? null : `settimana:${ricetta.ref.path}`)} aria-expanded={aperta}>
-                      <strong>{ricetta.titolo}</strong>
-                      <span className="section-category-label" style={{ color: colore.color, background: colore.bg }}>{nomeCategoria(categoriaId)}</span>
+                      <span className="section-recipe-name">{ricetta.titolo}</span>
                     </button>
                     <button className="section-week-remove" onClick={() => updateDoc(ricetta.ref, { questaSettimana: false })} aria-label={`Togli ${ricetta.titolo} da questa settimana`}>×</button>
                   </div>
@@ -199,24 +184,18 @@ function Ricette() {
 
       <div className="section-pills">
         <button className={`section-pill${filtro === null ? ' is-active' : ''}`} onClick={() => setFiltro(null)}>Tutte</button>
-        {categorie.map(categoria => {
-          const colore = coloreCategoria(categoria.id)
-          return <button key={categoria.id} className="section-pill" style={{ color: colore.color, background: colore.bg, boxShadow: filtro === categoria.id ? `inset 0 0 0 2px ${colore.color}` : 'none' }} onClick={() => setFiltro(filtro === categoria.id ? null : categoria.id)}>{categoria.nome}</button>
-        })}
+        {categorie.map(categoria => <button key={categoria.id} className={`section-pill${filtro === categoria.id ? ' is-active' : ''}`} onClick={() => setFiltro(filtro === categoria.id ? null : categoria.id)}>{categoria.nome}</button>)}
         {ricette.some(ricetta => !categoriaEffettiva(ricetta)) ? <button className={`section-pill${filtro === 'senza-categoria' ? ' is-active' : ''}`} onClick={() => setFiltro(filtro === 'senza-categoria' ? null : 'senza-categoria')}>Senza categoria</button> : null}
       </div>
 
       <div className="section-list" style={{ gap: 8 }}>
         {ricetteFiltrate.map(ricetta => {
           const aperta = ricettaEspansa === ricetta.ref.path
-          const categoriaId = categoriaEffettiva(ricetta)
-          const colore = coloreCategoria(categoriaId)
           return (
             <article key={ricetta.ref.path} style={{ padding: '11px 12px', border: '1px solid rgba(209,136,72,.28)', borderRadius: 13, background: '#fff', boxShadow: '0 2px 8px rgba(0,0,0,.03)' }}>
               <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', gap: 10, alignItems: 'start' }}>
                 <button onClick={() => setRicettaEspansa(aperta ? null : ricetta.ref.path)} aria-expanded={aperta} style={{ minWidth: 0, padding: 0, border: 0, color: '#5a3010', background: 'transparent', textAlign: 'left', cursor: 'pointer' }}>
-                  <strong style={{ display: 'block', fontSize: 15 }}>{ricetta.titolo}</strong>
-                  <span className="section-category-label" style={{ marginTop: 7, color: colore.color, background: colore.bg }}>{nomeCategoria(categoriaId)}</span>
+                  <span className="section-recipe-name">{ricetta.titolo}</span>
                 </button>
                 <label className="section-week-check">
                   <input type="checkbox" checked={Boolean(ricetta.questaSettimana)} onChange={evento => updateDoc(ricetta.ref, { questaSettimana: evento.target.checked })} aria-label={`${ricetta.questaSettimana ? 'Togli' : 'Aggiungi'} ${ricetta.titolo} ${ricetta.questaSettimana ? 'da' : 'a'} questa settimana`} />

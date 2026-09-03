@@ -24,11 +24,6 @@ const PALETTE = [
 
 const normalizza = (testo) => testo.toLocaleLowerCase('it').trim()
 
-function EtichettaCategoria({ nome, colore }) {
-  if (!nome) return null
-  return <span style={{ flexShrink: 0, padding: '3px 8px', borderRadius: 999, color: colore.color, background: colore.bg, fontSize: 10, fontWeight: 800 }}>{nome}</span>
-}
-
 function Casa() {
   const [lavori, setLavori] = useState([])
   const [categorie, setCategorie] = useState([])
@@ -50,8 +45,6 @@ function Casa() {
   useEffect(() => onSnapshot(collection(db, 'casa_categorie'), snapshot => {
     setCategorie(snapshot.docs.map(documento => ({ id: documento.id, ...documento.data() })).sort((a, b) => a.nome.localeCompare(b.nome, 'it', { sensitivity: 'base' })))
   }), [])
-
-  const coloreCategoria = (nome) => categorie.find(categoria => categoria.nome === nome)?.colore || PALETTE[0]
 
   const aggiungiNuovaCategoria = async () => {
     const nome = nuovaCatNome.trim()
@@ -113,10 +106,9 @@ function Casa() {
   const { attivi, completati } = dividiChecklist(filtrati)
 
   const rigaAttiva = (lavoro) => (
-    <div key={lavoro.id} className={`section-row${lavoro.id === flashId ? ' is-flash' : ''}`} style={{ gridTemplateColumns: '22px minmax(0,1fr) auto auto' }}>
+    <div key={lavoro.id} className={`section-row${lavoro.id === flashId ? ' is-flash' : ''}`} style={{ gridTemplateColumns: '22px minmax(0,1fr) auto' }}>
       <button className="section-check" onClick={() => updateDoc(doc(db, 'casa', lavoro.id), { fatto: true })} aria-label={`Completa ${lavoro.testo}`} />
-      <span className="section-row-text" onClick={() => updateDoc(doc(db, 'casa', lavoro.id), { fatto: true })}>{lavoro.testo}{lavoro.id === flashId ? <small style={{ marginLeft: 8, color: '#4d9878' }}>già in lista!</small> : null}</span>
-      <EtichettaCategoria nome={lavoro.categoria} colore={coloreCategoria(lavoro.categoria)} />
+      <span className="section-row-text is-soft" onClick={() => updateDoc(doc(db, 'casa', lavoro.id), { fatto: true })}>{lavoro.testo}{lavoro.id === flashId ? <small style={{ marginLeft: 8, color: '#4d9878' }}>già in lista!</small> : null}</span>
       <button className="section-icon-button" onClick={() => deleteDoc(doc(db, 'casa', lavoro.id))} aria-label={`Elimina ${lavoro.testo}`}>🗑️</button>
     </div>
   )
@@ -134,8 +126,7 @@ function Casa() {
         <button className={`section-pill${filtro === null ? ' is-active' : ''}`} onClick={() => setFiltro(null)}>Tutti</button>
         {categorie.map(categoria => {
           const attiva = filtro === categoria.nome
-          const colore = coloreCategoria(categoria.nome)
-          return <button key={categoria.id} className="section-pill" style={attiva ? { color: colore.color, background: colore.bg } : undefined} onClick={() => setFiltro(attiva ? null : categoria.nome)}>{categoria.nome}</button>
+          return <button key={categoria.id} className={`section-pill${attiva ? ' is-active' : ''}`} onClick={() => setFiltro(attiva ? null : categoria.nome)}>{categoria.nome}</button>
         })}
         <button className="section-menu-button section-category-menu" onClick={() => setGestioneCategorie(true)} aria-label="Gestisci categorie">•••</button>
       </div>
@@ -169,9 +160,8 @@ function Casa() {
           {completateAperte ? (
             <div className="section-archive-content section-list">
               {completati.map(lavoro => (
-                <div key={lavoro.id} className="section-row is-done" style={{ gridTemplateColumns: 'minmax(0,1fr) auto auto auto' }}>
-                  <span className="section-row-text is-done">{lavoro.testo}</span>
-                  <EtichettaCategoria nome={lavoro.categoria} colore={coloreCategoria(lavoro.categoria)} />
+                <div key={lavoro.id} className="section-row is-done" style={{ gridTemplateColumns: 'minmax(0,1fr) auto auto' }}>
+                  <span className="section-row-text is-done is-soft">{lavoro.testo}</span>
                   <button className="section-icon-button" style={{ opacity: .75, color: '#4d9878', fontSize: 19 }} onClick={() => updateDoc(doc(db, 'casa', lavoro.id), { fatto: false })} aria-label={`Riattiva ${lavoro.testo}`}>↺</button>
                   <button className="section-icon-button" onClick={() => setLavoroDaEliminare(lavoro)} aria-label={`Elimina definitivamente ${lavoro.testo}`}>🗑️</button>
                 </div>

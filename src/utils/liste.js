@@ -28,9 +28,3 @@ export function ordinaChecklist(elementi) {
 export function ordinaPerCreazioneDesc(elementi) {
   return [...elementi].sort((a, b) => valoreData(b) - valoreData(a))
 }
-
-export function coloreCategoria(categorie, id, palette) {
-  const indice = categorie.findIndex(categoria => categoria.id === id)
-  if (indice < 0 || palette.length === 0) return undefined
-  return categorie[indice].colore || palette[indice % palette.length]
-}

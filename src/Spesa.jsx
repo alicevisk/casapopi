@@ -25,7 +25,7 @@ function RigaSpesa({ elemento, evidenziato, onToggle, onElimina }) {
         {elemento.fatto ? '✓' : ''}
       </button>
       <span
-        className={`section-row-text${elemento.fatto ? ' is-done' : ''}`}
+        className={`section-row-text is-soft${elemento.fatto ? ' is-done' : ''}`}
         onClick={() => onToggle(elemento)}
       >
         {elemento.testo}

@@ -149,7 +149,7 @@ function Valigia({ viaggioApertoId, onApriViaggio, onIndietro }) {
           {ordinati.map(elemento => (
             <div key={elemento.id} className={`section-row${elemento.fatto ? ' is-done' : ''}${elemento.id === flashId ? ' is-flash' : ''}`}>
               <button className={`section-check${elemento.fatto ? ' is-checked' : ''}`} onClick={() => toggleElemento(elemento)} aria-label={`${elemento.fatto ? 'Deseleziona' : 'Seleziona'} ${elemento.testo}`}>{elemento.fatto ? '✓' : ''}</button>
-              <span className={`section-row-text${elemento.fatto ? ' is-done' : ''}`} onClick={() => toggleElemento(elemento)}>{elemento.testo}{elemento.id === flashId ? <small style={{ marginLeft: 8, color: '#4e9aaa' }}>già in lista!</small> : null}</span>
+              <span className={`section-row-text is-soft${elemento.fatto ? ' is-done' : ''}`} onClick={() => toggleElemento(elemento)}>{elemento.testo}{elemento.id === flashId ? <small style={{ marginLeft: 8, color: '#4e9aaa' }}>già in lista!</small> : null}</span>
               <button className="section-icon-button" onClick={() => eliminaElemento(elemento.id)} aria-label={`Elimina ${elemento.testo}`}>🗑️</button>
             </div>
           ))}
@@ -175,7 +175,7 @@ function Valigia({ viaggioApertoId, onApriViaggio, onIndietro }) {
                       return (
                         <div key={elemento.id} className={`section-row${presente ? ' is-done' : ''}`} onClick={() => !presente && toggleSelezionato(elemento.id)} style={{ cursor: presente ? 'default' : 'pointer', opacity: presente ? .55 : 1 }}>
                           <span className={`section-check${selezionato ? ' is-checked' : ''}`}>{selezionato ? '✓' : ''}</span>
-                          <span className="section-row-text">{elemento.testo}</span>
+                          <span className="section-row-text is-soft">{elemento.testo}</span>
                           {presente ? <small>già presente</small> : <span />}
                         </div>
                       )
